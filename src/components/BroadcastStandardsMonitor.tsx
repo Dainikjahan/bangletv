@@ -20,10 +20,10 @@ export default function BroadcastStandardsMonitor({
   onClose: _onClose,
 }: BroadcastStandardsMonitorProps) {
   const [testTitle, setTestTitle] = useState<string>(
-    'উপকূলীয় মানুষের জীবন ও সুপেয় পানির সংগ্রাম — মানবিক প্রামাণ্য প্রতিবেদন'
+    'Coastal Clean Water & Climate Resilience — Humanitarian Field Report'
   );
   const [testDescription, setTestDescription] = useState<string>(
-    'সুন্দরবন উপকূলে জলবায়ু পরিবর্তনের ফলে লবণাক্ততা বৃদ্ধি এবং স্থানীয় জনগোষ্ঠীর বৃষ্টির পানি সংরক্ষণ উদ্যোগ নিয়ে সরেজমিন সাংবাদিকতা ও মানবিক প্রামাণ্যচিত্র।'
+    'On-the-ground journalism and humanitarian documentary covering rising salinity and community rainwater harvesting initiatives across coastal deltas.'
   );
   const [testUrl, setTestUrl] = useState<string>(
     'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8'
@@ -37,7 +37,7 @@ export default function BroadcastStandardsMonitor({
     {
       id: 'stream-audit-01',
       title: 'Somoy TV 24/7 Live: National & International News Bulletin',
-      detectedLanguage: 'Bengali (বাংলা)',
+      detectedLanguage: 'Bengali',
       suggestedCategory: 'LIVE_NEWS',
       suggestedAgeRating: 'ALL',
       complianceStatus: 'APPROVED',
@@ -52,7 +52,7 @@ export default function BroadcastStandardsMonitor({
       reasoning:
         'Verified journalistic news broadcast adhering to public-interest reporting standards and non-entertainment editorial charter.',
       reviewedByHuman: false,
-      reviewerNotes: 'Automated Gemini Broadcast Audit',
+      reviewerNotes: 'Editorial Broadcast Standards Audit',
       timestamp: 'Verified Live',
     },
     {
@@ -73,13 +73,13 @@ export default function BroadcastStandardsMonitor({
       reasoning:
         'Humanitarian and mankind-focused documentary cleared for global public playout.',
       reviewedByHuman: false,
-      reviewerNotes: 'Automated Gemini Broadcast Audit',
+      reviewerNotes: 'Editorial Broadcast Standards Audit',
       timestamp: 'Verified Live',
     },
     {
       id: 'stream-audit-03',
       title: 'Rejected Sample: Celebrity Gossip & Fictional Drama Serial',
-      detectedLanguage: 'Bengali (বাংলা)',
+      detectedLanguage: 'Bengali',
       suggestedCategory: 'ENTERTAINMENT',
       suggestedAgeRating: 'ALL',
       complianceStatus: 'REJECTED',
@@ -125,7 +125,7 @@ export default function BroadcastStandardsMonitor({
         <div className="space-y-1.5">
           <div className="text-xs font-medium text-[#1F7A3F] flex items-center gap-1.5">
             <ShieldCheck size={15} />
-            <span>AI Censorship & Editorial Compliance Gateway</span>
+            <span>Editorial Standards & Compliance Gateway</span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#1D1D1F] flex items-center gap-2.5">
             <Radio className="text-[#0066CC]" size={24} />
@@ -149,10 +149,10 @@ export default function BroadcastStandardsMonitor({
           <div className="flex items-center gap-2">
             <Layers size={17} className="text-[#0066CC]" />
             <h2 className="font-bold text-base text-[#1D1D1F]">
-              Test AI Censorship & Journalistic Filter
+              Test Broadcast Standards & Journalistic Filter
             </h2>
           </div>
-          <span className="text-xs text-[#6E6E73]">Server-Side Gemini Verification</span>
+          <span className="text-xs text-[#6E6E73]">Server-Side Policy Verification</span>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">

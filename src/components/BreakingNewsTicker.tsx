@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import {
   Pause,
   Play,
@@ -17,21 +17,10 @@ export interface NewsHeadline {
   source: string;
   category: string;
   publishedAt: string;
-  lang: 'bn' | 'en';
   isLiveApi?: boolean;
 }
 
 const STATIC_BREAKING_HEADLINES: NewsHeadline[] = [
-  {
-    id: 'static-bn-1',
-    title: 'বৈশ্বিক নবায়নযোগ্য জ্বালানি ও জলবায়ু অভিযোজন তহবিলে নতুন আন্তর্জাতিক অঙ্গীকার',
-    summary:
-      'উপকূলীয় ও জলবায়ু-ঝুঁকিপূর্ণ জনপদের মানবিক সুরক্ষায় পরিচ্ছন্ন জ্বালানি ও সুপেয় পানি প্রকল্পে বৈশ্বিক বিনিয়োগ নতুন উচ্চতায় পৌঁছেছে।',
-    source: 'Bengal TV Desk',
-    category: 'জলবায়ু ও মানবিক',
-    publishedAt: 'সদ্যপ্রাপ্ত',
-    lang: 'bn',
-  },
   {
     id: 'static-en-1',
     title: 'UN Humanitarian Agencies Expand Clean Water & Medical Corridors Across South Asia and East Africa',
@@ -40,59 +29,41 @@ const STATIC_BREAKING_HEADLINES: NewsHeadline[] = [
     source: 'Humanitarian Wire',
     category: 'Global Relief',
     publishedAt: '8m ago',
-    lang: 'en',
-  },
-  {
-    id: 'static-bn-2',
-    title: 'প্রবাসী বাংলা সংবাদ ডেস্ক ও আন্তর্জাতিক ফ্রি-টু-এয়ার চ্যানেলের সমন্বিত সম্প্রচার শুরু',
-    summary:
-      'ঢাকা, কলকাতা, লন্ডন ও নিউ ইয়র্কের বাংলা সংবাদ চ্যানেল এবং মানবিক প্রামাণ্যচিত্র এখন বেঙ্গল টিভির সমন্বিত নেটওয়ার্কে সরাসরি সম্প্রচারিত হচ্ছে।',
-    source: 'Bengal TV Network',
-    category: 'আন্তর্জাতিক সংবাদ',
-    publishedAt: '১৪ মি. আগে',
-    lang: 'bn',
   },
   {
     id: 'static-en-2',
+    title: 'Global Renewable Energy & Climate Adaptation Funds Reach New International Commitments',
+    summary:
+      'Coastal and climate-vulnerable communities gain expanded investment for clean water systems and resilient solar microgrids.',
+    source: 'Bengal TV Desk',
+    category: 'Climate & Relief',
+    publishedAt: '14m ago',
+  },
+  {
+    id: 'static-en-3',
     title: 'Next-Generation Cyclone & Monsoon Satellites Improve Early Warning Lead Times Across Bay of Bengal',
     summary:
       'High-resolution atmospheric telemetry now delivers 10-minute interval storm tracking to coastal emergency broadcasters and civic shelters.',
     source: 'Science & Climate Desk',
     category: 'Public Safety',
     publishedAt: '22m ago',
-    lang: 'en',
   },
   {
-    id: 'static-bn-3',
-    title: 'গ্রামীণ ডিজিটাল শিক্ষা ও জনস্বাস্থ্য সচেতনতায় নতুন উন্মুক্ত প্রামাণ্যচিত্র সিরিজ প্রকাশ',
+    id: 'static-en-4',
+    title: 'Rural Digital Education & Public Health Documentary Series Launches Across Open IPTV Network',
     summary:
-      'প্রত্যন্ত অঞ্চলের শিক্ষার্থী ও স্বাস্থ্যকর্মীদের জন্য বিজ্ঞানভিত্তিক ও মানবিক প্রামাণ্যচিত্র সম্প্রচার জোরদার করা হয়েছে।',
-    source: 'শিক্ষা ও মানবিক ডেস্ক',
-    category: 'শিক্ষা ও সমাজ',
-    publishedAt: '৩১ মি. আগে',
-    lang: 'bn',
+      'Verified science and civic health programming expands access for remote community learning centers worldwide.',
+    source: 'Education Desk',
+    category: 'Public Service',
+    publishedAt: '31m ago',
   },
 ];
 
-const RSS_ENDPOINTS: Array<{
-  url: string;
-  source: string;
-  category: string;
-  lang: 'bn' | 'en';
-}> = [
-  {
-    url: 'https://api.rss2json.com/v1/api.json?rss_url=https://feeds.bbci.co.uk/bengali/rss.xml',
-    source: 'BBC বাংলা',
-    category: 'বাংলাদেশ ও বিশ্ব',
-    lang: 'bn',
-  },
-  {
-    url: 'https://api.rss2json.com/v1/api.json?rss_url=https://feeds.bbci.co.uk/news/world/rss.xml',
-    source: 'BBC World',
-    category: 'World Dispatch',
-    lang: 'en',
-  },
-];
+const RSS_ENDPOINT = {
+  url: 'https://api.rss2json.com/v1/api.json?rss_url=https://feeds.bbci.co.uk/news/world/rss.xml',
+  source: 'BBC World',
+  category: 'World Dispatch',
+};
 
 function stripHtml(raw: string): string {
   if (!raw) return '';
@@ -106,31 +77,30 @@ function stripHtml(raw: string): string {
     .trim();
 }
 
-function formatPubTime(pubDate?: string, lang: 'bn' | 'en' = 'bn'): string {
-  if (!pubDate) return lang === 'bn' ? 'সদ্যপ্রাপ্ত' : 'Just now';
+function formatPubTime(pubDate?: string): string {
+  if (!pubDate) return 'Just now';
   try {
     const parsed = new Date(pubDate.replace(' ', 'T') + (pubDate.includes('Z') ? '' : 'Z'));
     if (Number.isNaN(parsed.getTime())) return pubDate.slice(0, 16);
     const diffMin = Math.max(1, Math.floor((Date.now() - parsed.getTime()) / 60000));
     if (diffMin < 60) {
-      return lang === 'bn' ? `${diffMin} মি. আগে` : `${diffMin}m ago`;
+      return `${diffMin}m ago`;
     }
     const diffHr = Math.floor(diffMin / 60);
     if (diffHr < 24) {
-      return lang === 'bn' ? `${diffHr} ঘণ্টা আগে` : `${diffHr}h ago`;
+      return `${diffHr}h ago`;
     }
-    return parsed.toLocaleDateString(lang === 'bn' ? 'bn-BD' : 'en-GB', {
+    return parsed.toLocaleDateString('en-GB', {
       day: 'numeric',
       month: 'short',
     });
   } catch {
-    return lang === 'bn' ? 'লাইভ আপডেট' : 'Live Update';
+    return 'Live Update';
   }
 }
 
 export default function BreakingNewsTicker() {
   const [headlines, setHeadlines] = useState<NewsHeadline[]>(STATIC_BREAKING_HEADLINES);
-  const [feedFilter, setFeedFilter] = useState<'all' | 'bn' | 'en'>('all');
   const [isPaused, setIsPaused] = useState<boolean>(false);
   const [isFetching, setIsFetching] = useState<boolean>(false);
   const [usingLiveFeed, setUsingLiveFeed] = useState<boolean>(false);
@@ -147,57 +117,32 @@ export default function BreakingNewsTicker() {
 
   const fetchBreakingNews = useCallback(async () => {
     setIsFetching(true);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 6500);
     try {
-      const responses = await Promise.allSettled(
-        RSS_ENDPOINTS.map(async (endpoint) => {
-          const controller = new AbortController();
-          const timer = setTimeout(() => controller.abort(), 6500);
-          try {
-            const res = await fetch(endpoint.url, { signal: controller.signal });
-            if (!res.ok) throw new Error(`HTTP ${res.status}`);
-            const data = await res.json();
-            if (data?.status !== 'ok' || !Array.isArray(data.items)) {
-              throw new Error('Invalid feed payload');
-            }
-            return data.items.slice(0, 8).map((item: any, idx: number): NewsHeadline => ({
-              id: `live-${endpoint.lang}-${idx}-${(item.guid || item.title || idx)
-                .toString()
-                .slice(-10)}`,
-              title: stripHtml(item.title || ''),
-              summary:
-                stripHtml(item.description || item.content || '') ||
-                (endpoint.lang === 'bn'
-                  ? 'বিস্তারিত সংবাদ সরাসরি আন্তর্জাতিক সংবাদ ডেস্ক থেকে সংগৃহীত।'
-                  : 'Live wire dispatch fetched from international broadcast newsroom.'),
-              source: endpoint.source,
-              category: endpoint.category,
-              publishedAt: formatPubTime(item.pubDate, endpoint.lang),
-              lang: endpoint.lang,
-              isLiveApi: true,
-            }));
-          } finally {
-            clearTimeout(timer);
-          }
-        })
-      );
-
-      const liveItems: NewsHeadline[] = [];
-      responses.forEach((result) => {
-        if (result.status === 'fulfilled' && result.value.length > 0) {
-          liveItems.push(...result.value.filter((i) => i.title.length > 4));
-        }
-      });
+      const res = await fetch(RSS_ENDPOINT.url, { signal: controller.signal });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      if (data?.status !== 'ok' || !Array.isArray(data.items)) {
+        throw new Error('Invalid feed payload');
+      }
+      const liveItems: NewsHeadline[] = data.items
+        .slice(0, 10)
+        .map((item: any, idx: number): NewsHeadline => ({
+          id: `live-en-${idx}-${(item.guid || item.title || idx).toString().slice(-10)}`,
+          title: stripHtml(item.title || ''),
+          summary:
+            stripHtml(item.description || item.content || '') ||
+            'Live wire dispatch fetched from international broadcast newsroom.',
+          source: RSS_ENDPOINT.source,
+          category: RSS_ENDPOINT.category,
+          publishedAt: formatPubTime(item.pubDate),
+          isLiveApi: true,
+        }))
+        .filter((i: NewsHeadline) => i.title.length > 4);
 
       if (liveItems.length > 0) {
-        const bnList = liveItems.filter((i) => i.lang === 'bn');
-        const enList = liveItems.filter((i) => i.lang === 'en');
-        const merged: NewsHeadline[] = [];
-        const maxLen = Math.max(bnList.length, enList.length);
-        for (let i = 0; i < maxLen; i++) {
-          if (bnList[i]) merged.push(bnList[i]);
-          if (enList[i]) merged.push(enList[i]);
-        }
-        setHeadlines(merged.length > 0 ? merged : liveItems);
+        setHeadlines(liveItems);
         setUsingLiveFeed(true);
       } else {
         setHeadlines(STATIC_BREAKING_HEADLINES);
@@ -207,6 +152,7 @@ export default function BreakingNewsTicker() {
       setHeadlines(STATIC_BREAKING_HEADLINES);
       setUsingLiveFeed(false);
     } finally {
+      clearTimeout(timer);
       setIsFetching(false);
     }
   }, []);
@@ -217,17 +163,11 @@ export default function BreakingNewsTicker() {
     return () => clearInterval(refreshTimer);
   }, [fetchBreakingNews]);
 
-  const visibleHeadlines = useMemo(() => {
-    const filtered =
-      feedFilter === 'all' ? headlines : headlines.filter((h) => h.lang === feedFilter);
-    return filtered.length > 0 ? filtered : STATIC_BREAKING_HEADLINES;
-  }, [headlines, feedFilter]);
-
   const handleStepHeadline = (delta: number) => {
     setIsPaused(true);
-    const next = (focusedIndex + delta + visibleHeadlines.length) % visibleHeadlines.length;
+    const next = (focusedIndex + delta + headlines.length) % headlines.length;
     setFocusedIndex(next);
-    setSelectedItem(visibleHeadlines[next]);
+    setSelectedItem(headlines[next]);
   };
 
   return (
@@ -273,7 +213,7 @@ export default function BreakingNewsTicker() {
                 aria-hidden={copyIdx === 1 ? 'true' : undefined}
                 className="flex items-center shrink-0"
               >
-                {visibleHeadlines.map((item, idx) => (
+                {headlines.map((item, idx) => (
                   <button
                     key={`${copyIdx}-${item.id}`}
                     type="button"
@@ -311,36 +251,6 @@ export default function BreakingNewsTicker() {
 
         {/* Right Controls & Studio Clock */}
         <div className="bg-[#0D0D10] border-l border-[#202024] px-2.5 sm:px-3 flex items-center gap-1.5 shrink-0">
-          <div
-            role="group"
-            aria-label="News language filter"
-            className="hidden sm:flex items-center bg-[#1C1C1F] rounded-lg p-0.5 text-[10px]"
-          >
-            {(
-              [
-                { id: 'all', label: 'All' },
-                { id: 'bn', label: 'বাংলা' },
-                { id: 'en', label: 'EN' },
-              ] as const
-            ).map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => {
-                  setFeedFilter(tab.id);
-                  setSelectedItem(null);
-                }}
-                className={`px-2 py-0.5 rounded-md font-semibold transition-all cursor-pointer whitespace-nowrap ${
-                  feedFilter === tab.id
-                    ? 'bg-[#2C2C30] text-white shadow-2xs'
-                    : 'text-[#A1A1A6] hover:text-white'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-
           <button
             type="button"
             onClick={() => handleStepHeadline(-1)}
@@ -400,7 +310,7 @@ export default function BreakingNewsTicker() {
               <span className="font-mono tabular-nums">{selectedItem.publishedAt}</span>
               <span aria-hidden="true">·</span>
               <span className="font-mono tabular-nums text-[#71717A]">
-                {focusedIndex + 1}/{visibleHeadlines.length}
+                {focusedIndex + 1}/{headlines.length}
               </span>
             </div>
             <h3 className="text-sm font-bold text-white leading-snug">

@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback, lazy, Suspense } from 'react';
 import type { User } from 'firebase/auth';
 import { Tv, Layers, Upload, Scale, UserCheck, Cloud, Globe } from 'lucide-react';
 
@@ -6,6 +6,8 @@ import {
   BroadcastItem,
   isVisibleInPublicGuide,
   LicenceType,
+  RightsAuditAction,
+  RightsAuditLogEntry,
   UserRole,
 } from './types/broadcast';
 import {
@@ -19,29 +21,60 @@ import {
   subscribePublicBroadcasts,
   subscribeCommunityBroadcasts,
   subscribeRightsLedger,
+  subscribeRightsAuditLogs,
   upsertRightsLedgerEntry,
   approveRightsLedgerEntry,
+  updateRightsLedgerMetadata,
+  recordRightsAuditLog,
   type ContributorProfile,
   type PublishedBroadcastDoc,
   type RightsLedgerDoc,
 } from './firebase';
 import TvViewerConsole from './components/TvViewerConsole';
-import EpgGrid from './components/EpgGrid';
-import M3uXmltvManager from './components/M3uXmltvManager';
-import ConstitutionViewer from './components/ConstitutionViewer';
-import TurbiflyDomainHub from './components/TurbiflyDomainHub';
-import RightsLedger from './components/RightsLedger';
-import CommunityBroadcastStudio, {
+import {
   mapPublishedDocToBroadcastItem,
   type BroadcastRightsOverride,
   type BroadcastRightsSubmission,
-} from './components/CommunityBroadcastStudio';
+} from './utils/broadcastMapper';
+import type { RightsLedgerUpdatePayload } from './components/RightsLedger';
+
+const EpgGrid = lazy(() => import('./components/EpgGrid'));
+const M3uXmltvManager = lazy(() => import('./components/M3uXmltvManager'));
+const ConstitutionViewer = lazy(() => import('./components/ConstitutionViewer'));
+const TurbiflyDomainHub = lazy(() => import('./components/TurbiflyDomainHub'));
+const RightsLedger = lazy(() => import('./components/RightsLedger'));
+const CommunityBroadcastStudio = lazy(
+  () => import('./components/CommunityBroadcastStudio')
+);
+
+function SectionLoadingFallback({ label }: { label: string }) {
+  return (
+    <div className="flex-1 flex items-center justify-center py-24 px-4">
+      <div className="flex items-center gap-3 px-4 py-2.5 rounded-xl bg-white border border-[#E5E5EA] text-xs font-semibold text-[#6E6E73] shadow-2xs">
+        <span className="w-3.5 h-3.5 rounded-full border-2 border-[#0066CC] border-t-transparent animate-spin" />
+        <span>{label}</span>
+      </div>
+    </div>
+  );
+}
+
+function ModalLoadingFallback() {
+  return (
+    <div className="fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex items-center justify-center p-4">
+      <div className="flex items-center gap-3 px-4 py-3 rounded-xl bg-[#141418] border border-[#282832] text-xs font-semibold text-[#F5F5F7] shadow-xl">
+        <span className="w-3.5 h-3.5 rounded-full border-2 border-[#3390EC] border-t-transparent animate-spin" />
+        <span>Loading module...</span>
+      </div>
+    </div>
+  );
+}
 
 type NavigationTab = 'tv' | 'studio' | 'charter' | 'rights-ledger';
 
 const STORAGE_KEY_CHANNELS = 'bengaltv_editorial_channels_v6';
 const STORAGE_KEY_RIGHTS_OVERRIDES = 'bengaltv_rights_overrides_v1';
 const STORAGE_KEY_STUDIO_SUBMISSIONS = 'bengaltv_studio_submissions_v1';
+const STORAGE_KEY_RIGHTS_AUDIT_LOGS = 'bengaltv_rights_audit_logs_v1';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<NavigationTab>('tv');
@@ -77,6 +110,10 @@ export default function App() {
                   : fallback?.licenceType || '';
               const withRights: BroadcastItem = {
                 ...target,
+                title: fallback?.title || target.title,
+                currentProgramTitle:
+                  fallback?.currentProgramTitle || target.currentProgramTitle,
+                logoUrl: fallback?.logoUrl || target.logoUrl,
                 rightsHolder:
                   target.rightsHolder !== undefined
                     ? target.rightsHolder
@@ -136,6 +173,17 @@ export default function App() {
     return [];
   });
 
+  const [localAuditLogs, setLocalAuditLogs] = useState<RightsAuditLogEntry[]>(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY_RIGHTS_AUDIT_LOGS);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {}
+    return [];
+  });
+
   // Firebase Auth, Custom Claims Role & Contributor Profile state
   const [isAuthReady, setIsAuthReady] = useState(false);
   const [currentUser, setCurrentUser] = useState<User | null>(null);
@@ -144,6 +192,7 @@ export default function App() {
   const [publicBroadcasts, setPublicBroadcasts] = useState<PublishedBroadcastDoc[]>([]);
   const [communityBroadcasts, setCommunityBroadcasts] = useState<PublishedBroadcastDoc[]>([]);
   const [firestoreRightsDocs, setFirestoreRightsDocs] = useState<RightsLedgerDoc[]>([]);
+  const [firestoreAuditLogs, setFirestoreAuditLogs] = useState<RightsAuditLogEntry[]>([]);
 
   const canAccessRightsLedger = userRole === 'admin' || userRole === 'editor';
 
@@ -176,6 +225,7 @@ export default function App() {
         setContributorProfile(null);
         setCommunityBroadcasts([]);
         setFirestoreRightsDocs([]);
+        setFirestoreAuditLogs([]);
       }
     });
     return () => unsubAuth();
@@ -205,16 +255,23 @@ export default function App() {
     return () => unsubComm();
   }, [currentUser, contributorProfile?.communityId]);
 
-  // Subscribe to Rights Ledger Firestore collection strictly for editor & admin roles
+  // Subscribe to Rights Ledger & Audit Logs strictly for editor & admin roles
   useEffect(() => {
     if (!isAuthReady || !currentUser || !canAccessRightsLedger) {
       setFirestoreRightsDocs((prev) => (prev.length === 0 ? prev : []));
+      setFirestoreAuditLogs((prev) => (prev.length === 0 ? prev : []));
       return;
     }
     const unsubLedger = subscribeRightsLedger((docs) => {
       setFirestoreRightsDocs(docs);
     });
-    return () => unsubLedger();
+    const unsubAudit = subscribeRightsAuditLogs((logs) => {
+      setFirestoreAuditLogs(logs);
+    });
+    return () => {
+      unsubLedger();
+      unsubAudit();
+    };
   }, [isAuthReady, currentUser, canAccessRightsLedger]);
 
   const handleSubmitBroadcastRights = useCallback(
@@ -281,7 +338,7 @@ export default function App() {
           logoUrl: BENGAL_TV_OFFICIAL_LOGO,
           regulatoryApproved: true,
           complianceScore: submission.complianceScore,
-          uploadedAt: enforceReview ? 'Pending Rights Review' : 'AI-Verified Studio Dispatch',
+          uploadedAt: enforceReview ? 'Pending Rights Review' : 'Verified Studio Dispatch',
           views: 1,
           isLive: submission.category === 'LIVE_NEWS',
           description: submission.description,
@@ -309,6 +366,62 @@ export default function App() {
     [userRole, currentUser, localStudioSubmissions.length]
   );
 
+  const appendAuditEntry = useCallback(
+    (entry: {
+      itemId: string;
+      itemTitle: string;
+      action: RightsAuditAction;
+      licenceType: LicenceType | '';
+      rightsHolder: string;
+      expiry: string;
+      note: string;
+    }) => {
+      if (userRole !== 'editor' && userRole !== 'admin') return;
+      const actorRole = userRole;
+      const actorUid = currentUser?.uid || 'editorial-session';
+      const actorEmail = currentUser?.email || 'editor@bangletv.com';
+
+      const newLog: RightsAuditLogEntry = {
+        id: `audit-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+        itemId: entry.itemId,
+        itemTitle: entry.itemTitle,
+        action: entry.action,
+        actorUid,
+        actorEmail,
+        actorRole,
+        licenceType: entry.licenceType,
+        rightsHolder: entry.rightsHolder,
+        expiry: entry.expiry,
+        note: entry.note,
+        createdAtIso: new Date().toISOString(),
+      };
+
+      setLocalAuditLogs((prev) => {
+        const next = [newLog, ...prev].slice(0, 100);
+        try {
+          localStorage.setItem(STORAGE_KEY_RIGHTS_AUDIT_LOGS, JSON.stringify(next));
+        } catch {}
+        return next;
+      });
+
+      if (currentUser) {
+        recordRightsAuditLog({
+          itemId: entry.itemId,
+          itemTitle: entry.itemTitle,
+          action: entry.action,
+          actorUid: currentUser.uid,
+          actorEmail,
+          actorRole,
+          licenceType: entry.licenceType,
+          rightsHolder: entry.rightsHolder,
+          expiry: entry.expiry,
+          note: entry.note,
+        }).catch(() => {});
+      }
+    },
+    [userRole, currentUser]
+  );
+
   const handleApproveReviewItem = useCallback(
     (itemId: string, approvedLicenceType: LicenceType) => {
       if (userRole !== 'editor' && userRole !== 'admin') return;
@@ -316,6 +429,9 @@ export default function App() {
       if (currentUser) {
         approveRightsLedgerEntry(itemId, approvedLicenceType).catch(() => {});
       }
+
+      const matchedLocal = localStudioSubmissions.find((s) => s.id === itemId);
+      const matchedOverride = rightsOverrides[itemId];
 
       setRightsOverrides((prev) => {
         const existing = prev[itemId] || {};
@@ -350,8 +466,81 @@ export default function App() {
         } catch {}
         return next;
       });
+
+      appendAuditEntry({
+        itemId,
+        itemTitle: matchedLocal?.title || itemId,
+        action: 'APPROVED',
+        licenceType: approvedLicenceType,
+        rightsHolder: matchedOverride?.rightsHolder || matchedLocal?.rightsHolder || '',
+        expiry: matchedOverride?.expiry || matchedLocal?.expiry || '',
+        note: `Approved requested ${approvedLicenceType} licence for public broadcast.`,
+      });
     },
-    [userRole, currentUser]
+    [userRole, currentUser, localStudioSubmissions, rightsOverrides, appendAuditEntry]
+  );
+
+  const handleUpdateRightsItem = useCallback(
+    (item: BroadcastItem, update: RightsLedgerUpdatePayload) => {
+      if (userRole !== 'editor' && userRole !== 'admin') return;
+
+      const requestedType: LicenceType =
+        update.licenceType || item.requestedLicenceType || 'PARTNER';
+
+      const override: BroadcastRightsOverride = {
+        rightsHolder: update.rightsHolder,
+        licenceType: update.licenceType,
+        licenceUrl: update.licenceUrl,
+        territory: update.territory,
+        expiry: update.expiry,
+        rightsStatus: update.rightsStatus,
+        requestedLicenceType: requestedType,
+      };
+
+      setRightsOverrides((prev) => {
+        const next = { ...prev, [item.id]: override };
+        try {
+          localStorage.setItem(STORAGE_KEY_RIGHTS_OVERRIDES, JSON.stringify(next));
+        } catch {}
+        return next;
+      });
+
+      setLocalStudioSubmissions((prev) => {
+        if (!prev.some((s) => s.id === item.id)) return prev;
+        const next = prev.map((s) => (s.id === item.id ? { ...s, ...override } : s));
+        try {
+          localStorage.setItem(STORAGE_KEY_STUDIO_SUBMISSIONS, JSON.stringify(next));
+        } catch {}
+        return next;
+      });
+
+      if (currentUser) {
+        updateRightsLedgerMetadata({
+          id: item.id,
+          authorId: currentUser.uid,
+          title: item.title,
+          rightsHolder: update.rightsHolder,
+          licenceType: update.licenceType,
+          requestedLicenceType: requestedType,
+          licenceUrl: update.licenceUrl,
+          territory: update.territory,
+          expiry: update.expiry,
+          rightsStatus: update.rightsStatus,
+        }).catch(() => {});
+      }
+
+      const isRenewal = update.expiry !== item.expiry;
+      appendAuditEntry({
+        itemId: item.id,
+        itemTitle: item.title,
+        action: isRenewal ? 'RENEWED' : 'UPDATED',
+        licenceType: update.licenceType,
+        rightsHolder: update.rightsHolder,
+        expiry: update.expiry,
+        note: update.note,
+      });
+    },
+    [userRole, currentUser, appendAuditEntry]
   );
 
   // Merge AI-approved global & community uploads and Firestore rights records seamlessly
@@ -371,6 +560,15 @@ export default function App() {
     return merged;
   }, [rightsOverrides, firestoreRightsDocs]);
 
+  const mergedAuditLogs = useMemo<RightsAuditLogEntry[]>(() => {
+    const byId = new Map<string, RightsAuditLogEntry>();
+    for (const entry of localAuditLogs) byId.set(entry.id, entry);
+    for (const entry of firestoreAuditLogs) byId.set(entry.id, entry);
+    return Array.from(byId.values())
+      .sort((a, b) => (b.createdAtIso || '').localeCompare(a.createdAtIso || ''))
+      .slice(0, 100);
+  }, [localAuditLogs, firestoreAuditLogs]);
+
   const channels = useMemo<BroadcastItem[]>(() => {
     const uploadedDocsMap = new Map<string, PublishedBroadcastDoc>();
     publicBroadcasts.forEach((doc) => uploadedDocsMap.set(doc.id, doc));
@@ -383,10 +581,14 @@ export default function App() {
       const ov = mergedRightsOverrides[item.id];
       return ov ? { ...item, ...ov } : item;
     });
+    const hydratedBaseChannels = baseChannels.map((ch) => {
+      const ov = mergedRightsOverrides[ch.id];
+      return ov ? { ...ch, ...ov } : ch;
+    });
 
     const mergedExtra = [...localItems, ...uploadedItems];
-    if (mergedExtra.length === 0) return baseChannels;
-    return [baseChannels[0], ...mergedExtra, ...baseChannels.slice(1)];
+    if (mergedExtra.length === 0) return hydratedBaseChannels;
+    return [hydratedBaseChannels[0], ...mergedExtra, ...hydratedBaseChannels.slice(1)];
   }, [baseChannels, publicBroadcasts, communityBroadcasts, localStudioSubmissions, mergedRightsOverrides]);
 
   const pendingReviewItems = useMemo<BroadcastItem[]>(
@@ -501,30 +703,26 @@ export default function App() {
           onClick={() => setActiveTab('tv')}
           className="flex items-center gap-2.5 cursor-pointer shrink-0 whitespace-nowrap text-left"
         >
-          <img
-            src={BENGAL_TV_OFFICIAL_LOGO}
-            alt="Bengal TV Official Logo"
-            referrerPolicy="no-referrer"
-            className={`w-9 h-9 rounded-xl object-contain p-0.5 shrink-0 ${
+          <span
+            className={`w-9 h-9 rounded-full overflow-hidden shrink-0 border ${
               activeTab === 'tv'
-                ? 'bg-[#18181E] border border-[#282832]'
-                : 'bg-white border border-[#E5E5EA]'
+                ? 'border-white/15 bg-[#0A0A0C]'
+                : 'border-[#E5E5EA] bg-[#0A0A0C]'
             }`}
-          />
+          >
+            <img
+              src={BENGAL_TV_OFFICIAL_LOGO}
+              alt="Bengal TV"
+              referrerPolicy="no-referrer"
+              className="w-full h-full object-cover scale-[1.08]"
+            />
+          </span>
           <span
             className={`font-extrabold text-base sm:text-lg tracking-tight whitespace-nowrap ${
               activeTab === 'tv' ? 'text-white' : 'text-[#1D1D1F]'
             }`}
           >
             Bengal TV
-          </span>
-          <span className="hidden sm:inline text-[#55555C]">·</span>
-          <span
-            className={`hidden sm:inline text-xs font-semibold whitespace-nowrap ${
-              activeTab === 'tv' ? 'text-[#8E8E93]' : 'text-[#6E6E73]'
-            }`}
-          >
-            বেঙ্গল টিভি
           </span>
         </button>
 
@@ -666,35 +864,45 @@ export default function App() {
         )}
 
         {activeTab === 'studio' && (
-          <CommunityBroadcastStudio
-            currentUser={currentUser}
-            contributorProfile={contributorProfile}
-            userRole={userRole}
-            rightsOverrides={mergedRightsOverrides}
-            pendingReviewItems={pendingReviewItems}
-            onProfileUpdated={(p) => setContributorProfile(p)}
-            publicBroadcasts={publicBroadcasts}
-            communityBroadcasts={communityBroadcasts}
-            onWatchBroadcast={(item) => {
-              if (isVisibleInPublicGuide(item)) {
-                setActiveChannel(item);
-                setActiveTab('tv');
-              }
-            }}
-            onSubmitBroadcastRights={handleSubmitBroadcastRights}
-            onApproveReviewItem={handleApproveReviewItem}
-          />
+          <Suspense fallback={<SectionLoadingFallback label="Loading Studio Workspace..." />}>
+            <CommunityBroadcastStudio
+              currentUser={currentUser}
+              contributorProfile={contributorProfile}
+              userRole={userRole}
+              rightsOverrides={mergedRightsOverrides}
+              pendingReviewItems={pendingReviewItems}
+              onProfileUpdated={(p) => setContributorProfile(p)}
+              publicBroadcasts={publicBroadcasts}
+              communityBroadcasts={communityBroadcasts}
+              onWatchBroadcast={(item) => {
+                if (isVisibleInPublicGuide(item)) {
+                  setActiveChannel(item);
+                  setActiveTab('tv');
+                }
+              }}
+              onSubmitBroadcastRights={handleSubmitBroadcastRights}
+              onApproveReviewItem={handleApproveReviewItem}
+            />
+          </Suspense>
         )}
 
-        {activeTab === 'charter' && <ConstitutionViewer />}
+        {activeTab === 'charter' && (
+          <Suspense fallback={<SectionLoadingFallback label="Loading Charter & Standards..." />}>
+            <ConstitutionViewer />
+          </Suspense>
+        )}
 
         {activeTab === 'rights-ledger' && (
-          <RightsLedger
-            items={channels}
-            userRole={userRole}
-            onRedirectHome={redirectHome}
-            onApproveReviewItem={handleApproveReviewItem}
-          />
+          <Suspense fallback={<SectionLoadingFallback label="Loading Rights Ledger..." />}>
+            <RightsLedger
+              items={channels}
+              userRole={userRole}
+              auditLogs={mergedAuditLogs}
+              onRedirectHome={redirectHome}
+              onApproveReviewItem={handleApproveReviewItem}
+              onUpdateRightsItem={handleUpdateRightsItem}
+            />
+          </Suspense>
         )}
       </main>
 
@@ -785,23 +993,29 @@ export default function App() {
       {/* 4. MODALS                                                      */}
       {/* ============================================================== */}
       {isEpgModalOpen && (
-        <EpgGrid
-          channels={publicGuideChannels}
-          activeChannel={activeChannel}
-          onSelectChannel={(ch) => setActiveChannel(ch)}
-          onClose={() => setIsEpgModalOpen(false)}
-        />
+        <Suspense fallback={<ModalLoadingFallback />}>
+          <EpgGrid
+            channels={publicGuideChannels}
+            activeChannel={activeChannel}
+            onSelectChannel={(ch) => setActiveChannel(ch)}
+            onClose={() => setIsEpgModalOpen(false)}
+          />
+        </Suspense>
       )}
 
       {isM3uModalOpen && (
-        <M3uXmltvManager
-          onImportChannels={handleImportNewChannels}
-          onClose={() => setIsM3uModalOpen(false)}
-        />
+        <Suspense fallback={<ModalLoadingFallback />}>
+          <M3uXmltvManager
+            onImportChannels={handleImportNewChannels}
+            onClose={() => setIsM3uModalOpen(false)}
+          />
+        </Suspense>
       )}
 
       {isCloudflareModalOpen && (
-        <TurbiflyDomainHub onClose={() => setIsCloudflareModalOpen(false)} />
+        <Suspense fallback={<ModalLoadingFallback />}>
+          <TurbiflyDomainHub onClose={() => setIsCloudflareModalOpen(false)} />
+        </Suspense>
       )}
     </div>
   );

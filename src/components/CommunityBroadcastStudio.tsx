@@ -38,41 +38,20 @@ import type {
   BroadcastItem,
   ContentCategory,
   LicenceType,
-  RightsStatus,
   UserRole,
 } from '../types/broadcast';
-import { BENGAL_TV_OFFICIAL_LOGO, EDITORIAL_THUMBNAILS } from '../data/iptvChannels';
+import {
+  mapPublishedDocToBroadcastItem,
+  type BroadcastRightsOverride,
+  type BroadcastRightsSubmission,
+} from '../utils/broadcastMapper';
+import { BENGAL_TV_OFFICIAL_LOGO } from '../data/iptvChannels';
 
-export interface BroadcastRightsSubmission {
-  id: string;
-  title: string;
-  category: ContentCategory;
-  location: string;
-  language: string;
-  description: string;
-  videoUrl: string;
-  rightsHolder: string;
-  requestedLicenceType: LicenceType;
-  licenceUrl: string;
-  territory: string;
-  expiry: string;
-  requiresReview: boolean;
-  distributionScope: 'PUBLIC' | 'COMMUNITY_ONLY';
-  authorName: string;
-  communityId: string;
-  communityName: string;
-  complianceScore: number;
-}
-
-export interface BroadcastRightsOverride {
-  rightsHolder?: string;
-  licenceType?: LicenceType | '';
-  licenceUrl?: string;
-  territory?: string;
-  expiry?: string;
-  rightsStatus?: RightsStatus;
-  requestedLicenceType?: LicenceType;
-}
+export {
+  mapPublishedDocToBroadcastItem,
+  type BroadcastRightsOverride,
+  type BroadcastRightsSubmission,
+};
 
 interface CommunityBroadcastStudioProps {
   currentUser: User | null;
@@ -115,93 +94,6 @@ const ALLOWED_EDITORIAL_CATEGORIES: Array<{ value: ContentCategory; label: strin
   { value: 'SCIENCE', label: 'Climate, Health & Science Report' },
   { value: 'COMMUNITY', label: 'Community Welfare & Diaspora Report' },
 ];
-
-export function mapPublishedDocToBroadcastItem(
-  docItem: PublishedBroadcastDoc,
-  indexOffset: number = 0,
-  rightsOverride?: BroadcastRightsOverride
-): BroadcastItem {
-  const isHls = docItem.videoUrl.includes('.m3u8');
-  const ytMatch = docItem.videoUrl.match(
-    /(?:youtu\.be\/|youtube\.com\/(?:embed\/|v\/|watch\?v=|watch\?.+&v=))([\w-]{11})/
-  );
-  const youtubeId = ytMatch ? ytMatch[1] : undefined;
-  const isDoc =
-    docItem.category === 'DOCUMENTARY' ||
-    docItem.category === 'SCIENCE' ||
-    docItem.category === 'EDUCATION';
-
-  const isEditorApproved =
-    rightsOverride?.rightsStatus === 'APPROVED' &&
-    (rightsOverride.licenceType === 'OWNED' ||
-      rightsOverride.licenceType === 'PARTNER' ||
-      rightsOverride.licenceType === 'PUBLIC');
-  const isDirectPublic =
-    rightsOverride?.licenceType === 'PUBLIC' && rightsOverride?.rightsStatus !== 'REVIEW';
-
-  const resolvedLicenceType: LicenceType | '' = isEditorApproved
-    ? rightsOverride!.licenceType!
-    : isDirectPublic
-    ? 'PUBLIC'
-    : '';
-  const resolvedRightsStatus: RightsStatus =
-    isEditorApproved || isDirectPublic ? 'APPROVED' : 'REVIEW';
-
-  return {
-    id: docItem.id,
-    channelNumber: 800 + indexOffset,
-    title: docItem.title,
-    category: docItem.category,
-    categoryLabel:
-      docItem.distributionScope === 'COMMUNITY_ONLY'
-        ? `${docItem.communityName} · Community Broadcast`
-        : `${docItem.communityName} · Global Verified`,
-    reporter: docItem.authorName,
-    location: docItem.location,
-    duration: 1800,
-    videoUrl: docItem.videoUrl,
-    hlsUrl: isHls ? docItem.videoUrl : undefined,
-    youtubeId,
-    streamType: youtubeId ? 'youtube' : isHls ? 'hls' : 'direct',
-    sourceNetwork: docItem.communityName,
-    thumbnailUrl: isDoc
-      ? EDITORIAL_THUMBNAILS.humanitarianDoc
-      : EDITORIAL_THUMBNAILS.bengaliNewsroom,
-    logoUrl: BENGAL_TV_OFFICIAL_LOGO,
-    regulatoryApproved: true,
-    complianceScore: docItem.complianceScore,
-    uploadedAt: 'AI-Verified Citizen Broadcast',
-    views: 1,
-    isLive: docItem.category === 'LIVE_NEWS',
-    description: `${docItem.description} — Reported by ${docItem.authorName} (${docItem.location}).`,
-    openSourceLicense: 'Bengal TV Verified Contributor Charter',
-    ownerCommunityId: docItem.communityId,
-    communityName: docItem.communityName,
-    distributionScope: docItem.distributionScope,
-    classificationTaxonomy: {
-      country: docItem.location,
-      region: 'Citizen & Documentary Desk',
-      language: docItem.language,
-      ageClass: 'ALL',
-      editorialClass: isDoc ? 'VERIFIED_INVESTIGATIVE' : 'COMMUNITY_DISPATCH',
-    },
-    rightsHolder:
-      rightsOverride?.rightsHolder !== undefined
-        ? rightsOverride.rightsHolder
-        : docItem.authorName || docItem.communityName || '',
-    licenceType: resolvedLicenceType,
-    licenceUrl:
-      rightsOverride?.licenceUrl !== undefined
-        ? rightsOverride.licenceUrl
-        : docItem.videoUrl || '',
-    territory:
-      rightsOverride?.territory ??
-      (docItem.distributionScope === 'COMMUNITY_ONLY' ? docItem.location : 'Global'),
-    expiry: rightsOverride?.expiry ?? '2028-12-31',
-    rightsStatus: resolvedRightsStatus,
-    requestedLicenceType: rightsOverride?.requestedLicenceType ?? 'PARTNER',
-  };
-}
 
 export default function CommunityBroadcastStudio({
   currentUser,
@@ -411,7 +303,7 @@ export default function CommunityBroadcastStudio({
       return;
     }
     if (!isApprovalFresh || !complianceResult) {
-      setUploadError('All uploads must pass the AI Censorship & Journalistic Compliance Audit prior to broadcast.');
+      setUploadError('All uploads must pass the Broadcast Standards & Journalistic Compliance Audit prior to broadcast.');
       return;
     }
 
@@ -511,19 +403,19 @@ export default function CommunityBroadcastStudio({
         <div className="flex items-start gap-4">
           <img
             src={BENGAL_TV_OFFICIAL_LOGO}
-            alt="Bengal TV Official Emblem"
+            alt="Bengal TV"
             referrerPolicy="no-referrer"
-            className="w-14 h-14 rounded-2xl object-contain bg-white border border-[#E5E5EA] p-1 shrink-0"
+            className="w-14 h-14 rounded-full object-cover bg-[#0A0A0C] border border-[#E5E5EA] shrink-0"
           />
           <div className="space-y-1.5">
             <div className="text-xs font-medium text-[#6E6E73]">
               Global Citizen Journalism · Humanitarian Documentary Desk
             </div>
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#1D1D1F]">
-              Contributor Account & AI-Vetted Broadcast Studio
+              Contributor Account & Verified Broadcast Studio
             </h1>
             <p className="text-sm text-[#6E6E73] max-w-3xl leading-relaxed">
-              Register as a verified correspondent from anywhere in the world to upload field journalism and mankind-focused documentaries. Every submission passes through our automated Gemini censorship and editorial compliance gate before global or community broadcast.
+              Register as a verified correspondent from anywhere in the world to upload field journalism and mankind-focused documentaries. Every submission passes through our broadcast standards and editorial compliance review before global or community playout.
             </p>
           </div>
         </div>
@@ -701,7 +593,7 @@ export default function CommunityBroadcastStudio({
                 </div>
                 <div className="text-[11px] text-[#1F7A3F] flex items-center gap-1.5 font-medium">
                   <CheckCircle2 size={14} />
-                  <span>Authorized for AI-vetted community & global broadcast</span>
+                  <span>Authorized for verified community & global broadcast</span>
                 </div>
               </div>
             )}
@@ -716,23 +608,23 @@ export default function CommunityBroadcastStudio({
           {/* Compliance Pipeline Info Card */}
           <div className="bg-white border border-[#E5E5EA] rounded-2xl p-6 shadow-xs space-y-3 text-xs">
             <h3 className="font-bold text-sm text-[#1D1D1F]">
-              How AI Broadcast Vetting Works
+              How Broadcast Standards Vetting Works
             </h3>
             <ol className="space-y-2.5 text-[#6E6E73] leading-relaxed list-decimal pl-4">
               <li>
                 <strong className="text-[#1D1D1F]">Upload or Link Stream:</strong> Attach an MP4/WebM report or an HLS `.m3u8` / HTTPS broadcast stream.
               </li>
               <li>
-                <strong className="text-[#1D1D1F]">Automated Gemini Audit:</strong> Our server-side compliance engine screens against hate speech, graphic violence, propaganda, and strictly filters out general entertainment.
+                <strong className="text-[#1D1D1F]">Editorial Standards Audit:</strong> Our compliance desk screens against hate speech, graphic violence, propaganda, and filters out general entertainment.
               </li>
               <li>
-                <strong className="text-[#1D1D1F]">Community or Global Playout:</strong> Approved dispatches are cryptographically logged and immediately playable in the Bengal TV console.
+                <strong className="text-[#1D1D1F]">Community or Global Playout:</strong> Approved dispatches are logged and immediately playable in the Bengal TV console.
               </li>
             </ol>
           </div>
         </div>
 
-        {/* Right Column (8 cols): Upload & AI Compliance Gate */}
+        {/* Right Column (8 cols): Upload & Editorial Compliance Gate */}
         <div className="lg:col-span-8 bg-white border border-[#E5E5EA] rounded-2xl p-6 sm:p-8 shadow-xs space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E5E5EA] pb-4">
             <div>
@@ -740,7 +632,7 @@ export default function CommunityBroadcastStudio({
                 Submit Journalistic or Humanitarian Video
               </h2>
               <p className="text-xs text-[#6E6E73] mt-0.5">
-                Step 1: Upload & Metadata · Step 2: AI Compliance Filter · Step 3: Broadcast
+                Step 1: Upload & Metadata · Step 2: Compliance Filter · Step 3: Broadcast
               </p>
             </div>
 
@@ -1002,7 +894,7 @@ export default function CommunityBroadcastStudio({
 
             <div className="sm:col-span-2">
               <label className="block font-semibold text-[#1D1D1F] mb-1">
-                Optional Transcript / Narration Notes (For AI Compliance Review)
+                Optional Transcript / Narration Notes (For Editorial Compliance Review)
               </label>
               <input
                 type="text"
@@ -1053,8 +945,8 @@ export default function CommunityBroadcastStudio({
                     }`}
                   >
                     {complianceResult.complianceStatus === 'APPROVED'
-                      ? 'Cleared by AI Journalistic & Humanitarian Filter'
-                      : 'Blocked by Editorial & Censorship Policy'}
+                      ? 'Cleared by Journalistic & Humanitarian Standards'
+                      : 'Blocked by Editorial & Broadcast Policy'}
                   </span>
                 </div>
                 <span className="font-mono tabular-nums text-[#6E6E73]">
@@ -1111,12 +1003,12 @@ export default function CommunityBroadcastStudio({
               {isAnalyzing ? (
                 <>
                   <RefreshCw size={14} className="animate-spin text-[#0066CC]" />
-                  <span>Running AI Compliance Filter...</span>
+                  <span>Running Compliance Filter...</span>
                 </>
               ) : (
                 <>
                   <ShieldCheck size={15} className="text-[#0066CC]" />
-                  <span>1. Run AI Censorship & Policy Audit</span>
+                  <span>1. Run Broadcast Standards & Policy Audit</span>
                 </>
               )}
             </button>
@@ -1206,7 +1098,7 @@ export default function CommunityBroadcastStudio({
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#E5E5EA] pb-4">
           <div>
             <h2 className="text-lg font-bold text-[#1D1D1F]">
-              AI-Approved Community & Global Broadcasts
+              Verified Community & Global Broadcasts
             </h2>
             <p className="text-xs text-[#6E6E73] mt-0.5">
               Vetted journalistic dispatches and humanitarian documentaries published by registered contributors
@@ -1274,7 +1166,7 @@ export default function CommunityBroadcastStudio({
                       <span>{docItem.language}</span>
                       <span>·</span>
                       <span className="text-[#1F7A3F] font-mono tabular-nums">
-                        AI Verified {docItem.complianceScore}%
+                        Verified {docItem.complianceScore}%
                       </span>
                     </div>
 

@@ -150,6 +150,34 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidRightsAuditLog(data) {
+      return isEditorOrAdmin() &&
+        data.keys().hasAll([
+          'id', 'itemId', 'itemTitle', 'action', 'actorUid', 'actorEmail',
+          'actorRole', 'licenceType', 'rightsHolder', 'expiry', 'note',
+          'createdAtIso', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'itemId', 'itemTitle', 'action', 'actorUid', 'actorEmail',
+          'actorRole', 'licenceType', 'rightsHolder', 'expiry', 'note',
+          'createdAtIso', 'createdAt'
+        ]) &&
+        data.id is string && isValidId(data.id) &&
+        data.itemId is string && isValidId(data.itemId) &&
+        data.itemTitle is string && data.itemTitle.size() >= 1 && data.itemTitle.size() <= 140 &&
+        data.action is string &&
+        (data.action == 'SUBMITTED' || data.action == 'APPROVED' || data.action == 'RENEWED' || data.action == 'UPDATED') &&
+        data.actorUid is string && data.actorUid == request.auth.uid &&
+        data.actorEmail is string && data.actorEmail.size() <= 160 &&
+        data.actorRole is string && (data.actorRole == 'editor' || data.actorRole == 'admin') &&
+        data.licenceType is string && (data.licenceType == '' || data.licenceType == 'OWNED' || data.licenceType == 'PARTNER' || data.licenceType == 'PUBLIC') &&
+        data.rightsHolder is string && data.rightsHolder.size() <= 120 &&
+        data.expiry is string && data.expiry.size() <= 32 &&
+        data.note is string && data.note.size() <= 300 &&
+        data.createdAtIso is string && data.createdAtIso.size() >= 10 && data.createdAtIso.size() <= 40 &&
+        data.createdAt is timestamp;
+    }
+
     // 3. Contributor Public Profile (Owner-Managed, No PII)
     match /users/{userId} {
       allow get: if isSignedIn() && request.auth.uid == userId && isValidId(userId);
@@ -237,7 +265,8 @@ service cloud.firestore {
             isSignedIn() &&
             resource.data.distributionScope == 'COMMUNITY_ONLY' &&
             resource.data.communityId is string &&
-            resource.data.communityId.size() >= 2
+            resource.data.communityId.size() >= 2 &&
+            get(/databases/$(database)/documents/users/$(request.auth.uid)).data.communityId == resource.data.communityId
           )
         );
 
@@ -334,6 +363,21 @@ service cloud.firestore {
         );
 
       allow delete: if isEditorOrAdmin() && isValidId(itemId);
+    }
+
+    // 7. Immutable Rights Audit Trail (Editor & Admin Read + Append-Only Create)
+    match /rights_audit_logs/{logId} {
+      allow get: if isEditorOrAdmin() && isValidId(logId);
+      allow list: if isEditorOrAdmin();
+
+      allow create: if isEditorOrAdmin() &&
+        isValidId(logId) &&
+        isValidRightsAuditLog(incoming()) &&
+        incoming().id == logId &&
+        incoming().createdAt == request.time;
+
+      allow update: if false;
+      allow delete: if false;
     }
   }
 }

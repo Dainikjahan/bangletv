@@ -41,6 +41,23 @@ export type UserRole = 'viewer' | 'contributor' | 'editor' | 'admin';
 
 export type RightsStatus = 'REVIEW' | 'APPROVED';
 
+export type RightsAuditAction = 'SUBMITTED' | 'APPROVED' | 'RENEWED' | 'UPDATED';
+
+export interface RightsAuditLogEntry {
+  id: string;
+  itemId: string;
+  itemTitle: string;
+  action: RightsAuditAction;
+  actorUid: string;
+  actorEmail: string;
+  actorRole: UserRole;
+  licenceType: LicenceType | '';
+  rightsHolder: string;
+  expiry: string;
+  note: string;
+  createdAtIso: string;
+}
+
 export type TimeshiftStoragePolicy = 
   | 'IN_MEMORY_EPHEMERAL' 
   | 'CLIENT_INDEXEDDB' 
@@ -124,7 +141,7 @@ export interface BroadcastItem {
   requestedLicenceType?: LicenceType;
 }
 
-function isBlockedLicenceUrl(rawLicenceUrl: string): boolean {
+export function isBlockedLicenceUrl(rawLicenceUrl: string): boolean {
   const lowerRaw = rawLicenceUrl.trim().toLowerCase();
   if (!lowerRaw) return true;
 

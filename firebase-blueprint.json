@@ -298,6 +298,87 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "RightsAuditLogEntry": {
+      "title": "RightsAuditLogEntry",
+      "description": "Immutable append-only audit log entry for Rights Ledger changes and approvals.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "itemId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "itemTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "action": {
+          "type": "string",
+          "enum": ["SUBMITTED", "APPROVED", "RENEWED", "UPDATED"]
+        },
+        "actorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "actorEmail": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "actorRole": {
+          "type": "string",
+          "enum": ["editor", "admin"]
+        },
+        "licenceType": {
+          "type": "string",
+          "enum": ["", "OWNED", "PARTNER", "PUBLIC"]
+        },
+        "rightsHolder": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "expiry": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "createdAtIso": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "itemId",
+        "itemTitle",
+        "action",
+        "actorUid",
+        "actorEmail",
+        "actorRole",
+        "licenceType",
+        "rightsHolder",
+        "expiry",
+        "note",
+        "createdAtIso",
+        "createdAt"
+      ]
     }
   },
   "firestore": {
@@ -316,6 +397,10 @@
     "/rights_ledger/{itemId}": {
       "schema": "RightsLedgerEntry",
       "description": "Rights Ledger inventory and approval workflow accessible only to editor and admin roles."
+    },
+    "/rights_audit_logs/{logId}": {
+      "schema": "RightsAuditLogEntry",
+      "description": "Append-only audit trail for Rights Ledger approvals and renewals, restricted to editor and admin roles."
     }
   }
 }

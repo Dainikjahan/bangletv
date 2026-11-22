@@ -1,7 +1,9 @@
 import 'dotenv/config';
 import http from 'node:http';
+import net from 'node:net';
+import dns from 'node:dns/promises';
 import express from 'express';
-import type { Request, Response } from 'express';
+import type { Request, Response, NextFunction } from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -43,6 +45,399 @@ const ALLOWED_Categories = [
   'COMMUNITY',
 ];
 
+function cleanConfigValue(val?: string): string {
+  if (!val) return '';
+  const trimmed = val.trim();
+  if (!trimmed || trimmed.startsWith('YOUR_') || trimmed.startsWith('MY_')) {
+    return '';
+  }
+  return trimmed;
+}
+
+function resolveFirebaseProjectId(): string {
+  const fromEnv =
+    cleanConfigValue(process.env.FIREBASE_PROJECT_ID) ||
+    cleanConfigValue(process.env.VITE_FIREBASE_PROJECT_ID);
+  if (fromEnv) return fromEnv;
+
+  const configPath = path.resolve(__dirname, 'firebase-applet-config.json');
+  try {
+    if (fs.existsSync(configPath)) {
+      const parsed = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+      return cleanConfigValue(parsed?.projectId);
+    }
+  } catch {
+    // Ignore absent or malformed optional config file
+  }
+  return '';
+}
+
+const FIREBASE_PROJECT_ID = resolveFirebaseProjectId();
+
+// ---------------------------------------------------------------------------
+// Firebase RS256 ID Token Verification (Google Secure Token x509 Certificates)
+// ---------------------------------------------------------------------------
+const GOOGLE_SECURETOKEN_CERTS_URL =
+  'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com';
+
+let cachedCerts: Record<string, string> = {};
+let certsExpiresAtMs = 0;
+
+async function getGooglePublicCerts(): Promise<Record<string, string>> {
+  const now = Date.now();
+  if (now < certsExpiresAtMs && Object.keys(cachedCerts).length > 0) {
+    return cachedCerts;
+  }
+  const resp = await fetch(GOOGLE_SECURETOKEN_CERTS_URL, {
+    signal: AbortSignal.timeout(5000),
+  });
+  if (!resp.ok) {
+    throw new Error(`Unable to fetch Firebase public certificates (HTTP ${resp.status})`);
+  }
+  const certs = (await resp.json()) as Record<string, string>;
+  const cacheControl = resp.headers.get('cache-control') || '';
+  const maxAgeMatch = cacheControl.match(/max-age=(\d+)/i);
+  const ttlSeconds = maxAgeMatch ? Math.min(86400, Math.max(60, Number(maxAgeMatch[1]))) : 3600;
+  cachedCerts = certs;
+  certsExpiresAtMs = now + ttlSeconds * 1000;
+  return certs;
+}
+
+function decodeBase64UrlJson(segment: string): Record<string, unknown> | null {
+  try {
+    const padded = segment.replace(/-/g, '+').replace(/_/g, '/');
+    const json = Buffer.from(padded, 'base64').toString('utf8');
+    return JSON.parse(json) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
+interface VerifiedTokenClaims {
+  uid: string;
+  email: string;
+  role: string;
+}
+
+async function verifyFirebaseIdToken(
+  token: string,
+  projectId: string
+): Promise<VerifiedTokenClaims | null> {
+  const parts = token.split('.');
+  if (parts.length !== 3) return null;
+  const [headerB64, payloadB64, sigB64] = parts;
+
+  const header = decodeBase64UrlJson(headerB64);
+  const payload = decodeBase64UrlJson(payloadB64);
+  if (!header || !payload) return null;
+
+  if (header.alg !== 'RS256' || typeof header.kid !== 'string' || !header.kid) {
+    return null;
+  }
+
+  const certs = await getGooglePublicCerts();
+  const certPem = certs[header.kid];
+  if (!certPem) return null;
+
+  const verifier = crypto.createVerify('RSA-SHA256');
+  verifier.update(`${headerB64}.${payloadB64}`);
+  verifier.end();
+
+  const signatureBytes = Buffer.from(
+    sigB64.replace(/-/g, '+').replace(/_/g, '/'),
+    'base64'
+  );
+  if (!verifier.verify(certPem, signatureBytes)) {
+    return null;
+  }
+
+  const nowSec = Math.floor(Date.now() / 1000);
+  const expectedIssuer = `https://securetoken.google.com/${projectId}`;
+  const sub = typeof payload.sub === 'string' ? payload.sub : '';
+  const exp = typeof payload.exp === 'number' ? payload.exp : 0;
+  const iat = typeof payload.iat === 'number' ? payload.iat : 0;
+  const authTime = typeof payload.auth_time === 'number' ? payload.auth_time : 0;
+
+  if (
+    payload.aud !== projectId ||
+    payload.iss !== expectedIssuer ||
+    !sub ||
+    sub.length > 128 ||
+    exp <= nowSec ||
+    iat > nowSec + 60 ||
+    authTime > nowSec + 60 ||
+    payload.email_verified !== true
+  ) {
+    return null;
+  }
+
+  const claimedRole =
+    payload.role === 'admin' || payload.admin === true
+      ? 'admin'
+      : payload.role === 'editor' || payload.editor === true
+      ? 'editor'
+      : 'contributor';
+
+  return {
+    uid: sub,
+    email: typeof payload.email === 'string' ? payload.email : '',
+    role: claimedRole,
+  };
+}
+
+function requireAuthWhenConfigured(req: Request, res: Response, next: NextFunction) {
+  if (!FIREBASE_PROJECT_ID) {
+    // Firebase Auth project not configured in this standalone preview environment
+    next();
+    return;
+  }
+
+  const authHeader = String(req.headers.authorization || '');
+  const match = authHeader.match(/^Bearer\s+(.+)$/i);
+  if (!match || !match[1]) {
+    res.status(401).json({
+      error: 'Authentication required. Please sign in with a verified contributor account.',
+    });
+    return;
+  }
+
+  verifyFirebaseIdToken(match[1].trim(), FIREBASE_PROJECT_ID)
+    .then((claims) => {
+      if (!claims) {
+        res.status(401).json({
+          error: 'Invalid or expired authentication token.',
+        });
+        return;
+      }
+      res.locals.authUser = claims;
+      next();
+    })
+    .catch(() => {
+      res.status(401).json({
+        error: 'Unable to verify authentication credentials.',
+      });
+    });
+}
+
+// ---------------------------------------------------------------------------
+// Sliding-Window Per-IP Rate Limiter
+// ---------------------------------------------------------------------------
+function createRateLimiter(options: { windowMs: number; maxRequests: number; label: string }) {
+  const buckets = new Map<string, number[]>();
+  const cleanup = setInterval(() => {
+    const cutoff = Date.now() - options.windowMs;
+    for (const [key, timestamps] of buckets.entries()) {
+      const recent = timestamps.filter((t) => t > cutoff);
+      if (recent.length === 0) {
+        buckets.delete(key);
+      } else {
+        buckets.set(key, recent);
+      }
+    }
+  }, Math.max(60_000, options.windowMs));
+  cleanup.unref();
+
+  return (req: Request, res: Response, next: NextFunction) => {
+    const ip = req.ip || req.socket.remoteAddress || 'unknown';
+    const now = Date.now();
+    const cutoff = now - options.windowMs;
+    const recent = (buckets.get(ip) || []).filter((t) => t > cutoff);
+
+    if (recent.length >= options.maxRequests) {
+      const retryAfterSec = Math.max(1, Math.ceil((recent[0] + options.windowMs - now) / 1000));
+      res.setHeader('Retry-After', String(retryAfterSec));
+      res.status(429).json({
+        error: `Too many ${options.label} requests. Please wait ${retryAfterSec}s and try again.`,
+      });
+      return;
+    }
+
+    recent.push(now);
+    buckets.set(ip, recent);
+    next();
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Magic-Byte Video Signature Validator (MP4 / MOV / WebM)
+// ---------------------------------------------------------------------------
+function detectVideoMagicExt(buf: Buffer, rawName: string): 'mp4' | 'mov' | 'webm' | null {
+  if (buf.length < 12) return null;
+
+  // WebM / Matroska EBML header: 1A 45 DF A3
+  if (buf[0] === 0x1a && buf[1] === 0x45 && buf[2] === 0xdf && buf[3] === 0xa3) {
+    return 'webm';
+  }
+
+  // ISO Base Media File Format (MP4 / QuickTime MOV): bytes 4..8 == 'ftyp'
+  const boxType = buf.subarray(4, 8).toString('ascii');
+  if (boxType === 'ftyp') {
+    const majorBrand = buf.subarray(8, 12).toString('ascii');
+    if (majorBrand === 'qt  ' || /\.mov$/i.test(rawName)) {
+      return 'mov';
+    }
+    return 'mp4';
+  }
+
+  return null;
+}
+
+// ---------------------------------------------------------------------------
+// DNS-Resolving IPv4 + IPv6 SSRF Guard & Safe Fetcher
+// ---------------------------------------------------------------------------
+function isDisallowedIpv4(ip: string): boolean {
+  const octets = ip.split('.').map(Number);
+  if (octets.length !== 4 || octets.some((n) => Number.isNaN(n) || n < 0 || n > 255)) {
+    return true;
+  }
+  const [a, b] = octets;
+  if (a === 0) return true; // 0.0.0.0/8
+  if (a === 10) return true; // 10.0.0.0/8
+  if (a === 127) return true; // 127.0.0.0/8 loopback
+  if (a === 169 && b === 254) return true; // 169.254.0.0/16 link-local / metadata
+  if (a === 172 && b >= 16 && b <= 31) return true; // 172.16.0.0/12
+  if (a === 192 && b === 168) return true; // 192.168.0.0/16
+  if (a === 100 && b >= 64 && b <= 127) return true; // 100.64.0.0/10 CGNAT
+  if (a >= 224) return true; // Multicast & reserved
+  return false;
+}
+
+function isDisallowedIp(rawIp: string): boolean {
+  const ip = rawIp.trim().toLowerCase().replace(/^\[|\]$/g, '');
+  const version = net.isIP(ip);
+  if (version === 4) {
+    return isDisallowedIpv4(ip);
+  }
+  if (version === 6) {
+    if (ip === '::' || ip === '::1') return true;
+    // IPv4-mapped IPv6 addresses (e.g. ::ffff:127.0.0.1 or ::ffff:7f00:1)
+    if (ip.startsWith('::ffff:')) {
+      const mapped = ip.slice('::ffff:'.length);
+      if (net.isIP(mapped) === 4) {
+        return isDisallowedIpv4(mapped);
+      }
+      const hexParts = mapped.split(':');
+      if (hexParts.length === 2) {
+        const hi = parseInt(hexParts[0], 16);
+        const lo = parseInt(hexParts[1], 16);
+        if (!Number.isNaN(hi) && !Number.isNaN(lo)) {
+          const ipv4 = `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`;
+          return isDisallowedIpv4(ipv4);
+        }
+      }
+      return true;
+    }
+    // Unique local (fc00::/7 -> fc.. or fd..), link-local (fe80::/10 -> fe8./fe9./fea./feb.), multicast (ff..)
+    if (ip.startsWith('fc') || ip.startsWith('fd')) return true;
+    if (/^fe[89ab]/i.test(ip)) return true;
+    if (ip.startsWith('ff')) return true;
+    return false;
+  }
+  return true;
+}
+
+async function validateExternalHttpsUrl(rawUrl: string): Promise<URL> {
+  const parsed = new URL(rawUrl);
+  if (parsed.protocol !== 'https:' || parsed.username || parsed.password) {
+    throw new Error('Only credential-free HTTPS playlist URLs are permitted.');
+  }
+
+  const host = parsed.hostname.toLowerCase();
+  if (
+    !host ||
+    host === 'localhost' ||
+    host.endsWith('.localhost') ||
+    host.endsWith('.local') ||
+    host.endsWith('.internal') ||
+    host === 'metadata.google.internal'
+  ) {
+    throw new Error('Disallowed internal or metadata host.');
+  }
+
+  const cleanHost = host.replace(/^\[|\]$/g, '');
+  if (net.isIP(cleanHost) !== 0) {
+    if (isDisallowedIp(cleanHost)) {
+      throw new Error('Disallowed private or loopback IP address.');
+    }
+    return parsed;
+  }
+
+  const records = await dns.lookup(cleanHost, { all: true });
+  if (!records || records.length === 0) {
+    throw new Error('Unable to resolve target host.');
+  }
+  for (const rec of records) {
+    if (isDisallowedIp(rec.address)) {
+      throw new Error('Target host resolves to a restricted network address.');
+    }
+  }
+  return parsed;
+}
+
+const MAX_M3U_PROXY_BYTES = 2 * 1024 * 1024; // 2 MB cap
+const MAX_REDIRECT_HOPS = 3;
+
+async function safeFetchExternalM3u(initialUrl: string): Promise<string> {
+  let currentUrl = await validateExternalHttpsUrl(initialUrl);
+
+  for (let hop = 0; hop <= MAX_REDIRECT_HOPS; hop++) {
+    const upstream = await fetch(currentUrl.toString(), {
+      headers: { 'User-Agent': 'BengalTV-M3U-Ingest/2.0' },
+      redirect: 'manual',
+      signal: AbortSignal.timeout(10000),
+    });
+
+    if (upstream.status >= 300 && upstream.status < 400) {
+      const location = upstream.headers.get('location');
+      if (!location || hop === MAX_REDIRECT_HOPS) {
+        throw new Error('Upstream playlist redirect rejected or exceeded maximum hops.');
+      }
+      const nextResolved = new URL(location, currentUrl).toString();
+      currentUrl = await validateExternalHttpsUrl(nextResolved);
+      continue;
+    }
+
+    if (!upstream.ok) {
+      const err = new Error(`Upstream HTTP ${upstream.status}`) as Error & { status?: number };
+      err.status = upstream.status;
+      throw err;
+    }
+
+    const declaredLength = Number(upstream.headers.get('content-length') || '0');
+    if (declaredLength > MAX_M3U_PROXY_BYTES) {
+      throw new Error('Remote playlist exceeds maximum 2 MB size limit.');
+    }
+
+    const reader = upstream.body?.getReader();
+    if (!reader) {
+      const text = await upstream.text();
+      if (Buffer.byteLength(text, 'utf8') > MAX_M3U_PROXY_BYTES) {
+        throw new Error('Remote playlist exceeds maximum 2 MB size limit.');
+      }
+      return text;
+    }
+
+    const chunks: Uint8Array[] = [];
+    let totalBytes = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value) {
+        totalBytes += value.byteLength;
+        if (totalBytes > MAX_M3U_PROXY_BYTES) {
+          await reader.cancel().catch(() => {});
+          throw new Error('Remote playlist exceeds maximum 2 MB size limit.');
+        }
+        chunks.push(value);
+      }
+    }
+
+    return Buffer.concat(chunks.map((c) => Buffer.from(c))).toString('utf8');
+  }
+
+  throw new Error('Unable to fetch remote M3U playlist.');
+}
+
 function getGenAIClient(): GoogleGenAI {
   return new GoogleGenAI({
     apiKey: process.env.GEMINI_API_KEY,
@@ -54,42 +449,47 @@ function getGenAIClient(): GoogleGenAI {
   });
 }
 
-function isSafeExternalM3uUrl(rawUrl: string): boolean {
-  try {
-    const parsed = new URL(rawUrl);
-    if (parsed.protocol !== 'https:') return false;
-    const host = parsed.hostname.toLowerCase();
-    const blocked = [
-      /^localhost$/i,
-      /^127\./,
-      /^10\./,
-      /^172\.(1[6-9]|2\d|3[01])\./,
-      /^192\.168\./,
-      /^169\.254\./,
-      /^0\./,
-      /^metadata\.google\.internal$/i,
-    ];
-    return !blocked.some((re) => re.test(host));
-  } catch {
-    return false;
-  }
-}
-
 async function startServer() {
   const app = express();
+  app.set('trust proxy', 1);
   const httpServer = http.createServer(app);
+
+  const uploadRateLimit = createRateLimiter({
+    windowMs: 10 * 60 * 1000,
+    maxRequests: 12,
+    label: 'video upload',
+  });
+  const complianceRateLimit = createRateLimiter({
+    windowMs: 10 * 60 * 1000,
+    maxRequests: 25,
+    label: 'compliance analysis',
+  });
+  const m3uProxyRateLimit = createRateLimiter({
+    windowMs: 5 * 60 * 1000,
+    maxRequests: 30,
+    label: 'M3U proxy',
+  });
 
   // Health probe for Google Cloud Run container liveness/readiness
   app.get('/api/health', (_req: Request, res: Response) => {
     res.status(200).json({ status: 'ok', service: 'bengal-tv', uptime: process.uptime() });
   });
 
-  // Serve uploaded community/journalist videos
-  app.use('/uploads', express.static(UPLOADS_DIR));
+  // Serve uploaded community/journalist videos safely
+  app.use(
+    '/uploads',
+    express.static(UPLOADS_DIR, {
+      setHeaders: (res) => {
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+      },
+    })
+  );
 
   // 1. Binary Video Upload Endpoint (/api/uploads)
   app.post(
     '/api/uploads',
+    uploadRateLimit,
+    requireAuthWhenConfigured,
     express.raw({
       type: ['video/mp4', 'video/webm', 'video/quicktime', 'application/octet-stream'],
       limit: '65mb',
@@ -103,10 +503,20 @@ async function startServer() {
         }
 
         const rawName = String(req.headers['x-file-name'] || 'dispatch.mp4');
-        const extMatch = rawName.toLowerCase().match(/\.(mp4|webm|mov)$/);
-        const ext = extMatch ? extMatch[1] : 'mp4';
-        const safeFileName = `bengaltv-${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${ext}`;
-        const fullPath = path.join(UPLOADS_DIR, safeFileName);
+        const verifiedExt = detectVideoMagicExt(body, rawName);
+        if (!verifiedExt) {
+          res.status(415).json({
+            error: 'Unsupported video container signature. Only valid MP4, MOV, or WebM files are accepted.',
+          });
+          return;
+        }
+
+        const safeFileName = `bengaltv-${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${verifiedExt}`;
+        const fullPath = path.resolve(UPLOADS_DIR, safeFileName);
+        if (!fullPath.startsWith(UPLOADS_DIR + path.sep)) {
+          res.status(400).json({ error: 'Invalid upload storage path.' });
+          return;
+        }
 
         fs.writeFileSync(fullPath, body);
 
@@ -126,37 +536,41 @@ async function startServer() {
   app.use(express.json({ limit: '2mb' }));
 
   // 2. AI Journalistic & Humanitarian Compliance Censorship Filter (/api/compliance/analyze)
-  app.post('/api/compliance/analyze', async (req: Request, res: Response) => {
-    try {
-      const {
-        title = '',
-        description = '',
-        sourceUrl = '',
-        claimedCategory = 'NEWS',
-        location = '',
-        transcriptNotes = '',
-      } = req.body || {};
+  app.post(
+    '/api/compliance/analyze',
+    complianceRateLimit,
+    requireAuthWhenConfigured,
+    async (req: Request, res: Response) => {
+      try {
+        const {
+          title = '',
+          description = '',
+          sourceUrl = '',
+          claimedCategory = 'NEWS',
+          location = '',
+          transcriptNotes = '',
+        } = req.body || {};
 
-      const cleanTitle = String(title).trim();
-      const cleanDesc = String(description).trim();
+        const cleanTitle = String(title).trim();
+        const cleanDesc = String(description).trim();
 
-      if (cleanTitle.length < 5 || cleanDesc.length < 10) {
-        res.status(400).json({
-          error: 'Please provide a factual headline (min 5 characters) and journalistic summary (min 10 characters).',
-        });
-        return;
-      }
+        if (cleanTitle.length < 5 || cleanDesc.length < 10) {
+          res.status(400).json({
+            error: 'Please provide a factual headline (min 5 characters) and journalistic summary (min 10 characters).',
+          });
+          return;
+        }
 
-      if (!process.env.GEMINI_API_KEY) {
-        res.status(503).json({
-          error: 'Gemini API key is not configured on the server. Please check Settings > Secrets.',
-        });
-        return;
-      }
+        if (!process.env.GEMINI_API_KEY) {
+          res.status(503).json({
+            error: 'Broadcast compliance service is not configured on the server. Please check Settings > Secrets.',
+          });
+          return;
+        }
 
-      const ai = getGenAIClient();
+        const ai = getGenAIClient();
 
-      const systemInstruction = `You are the Chief Editorial Censorship & Broadcast Compliance Auditor for Bengal TV (Open IPTV Federation).
+        const systemInstruction = `You are the Chief Editorial Censorship & Broadcast Compliance Auditor for Bengal TV (Open IPTV Federation).
 Bengal TV's exclusive editorial mandate is STRICTLY limited to:
 1. Authentic Journalistic News (local, national, diaspora, investigative, economic, civic, or global current affairs).
 2. Humanitarian & Mankind-Oriented Documentaries (human rights, climate resilience, public health, education, science for humanity, cultural heritage preservation, social welfare).
@@ -168,158 +582,167 @@ MANDATORY EXCLUSION & CENSORSHIP RULES:
 - When APPROVED, suggestedCategory MUST be one of: NEWS, LIVE_NEWS, DOCUMENTARY, EDUCATION, SCIENCE, PUBLIC_SERVICE, COMMUNITY.
 - Keep reasoning concise (2-3 sentences), objective, and suitable for display to the contributor.`;
 
-      const prompt = `Audit the following viewer-submitted broadcast for Bengal TV publication:
-Headline: "${cleanTitle}"
-Summary & Context: "${cleanDesc}"
-Dateline / Location: "${String(location).trim() || 'Unspecified'}"
-Claimed Category: "${String(claimedCategory)}"
-Field Notes / Transcript Excerpt: "${String(transcriptNotes).trim() || 'None provided'}"
-Video Source: "${String(sourceUrl).trim()}"`;
+        const prompt = `Audit the following viewer-submitted broadcast for Bengal TV publication:
+Headline: "${cleanTitle.slice(0, 200)}"
+Summary & Context: "${cleanDesc.slice(0, 1500)}"
+Dateline / Location: "${String(location).trim().slice(0, 120) || 'Unspecified'}"
+Claimed Category: "${String(claimedCategory).slice(0, 40)}"
+Field Notes / Transcript Excerpt: "${String(transcriptNotes).trim().slice(0, 2000) || 'None provided'}"
+Video Source: "${String(sourceUrl).trim().slice(0, 600)}"`;
 
-      const response = await ai.models.generateContent({
-        model: 'gemini-3.8-flash',
-        contents: prompt,
-        config: {
-          systemInstruction,
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              detectedLanguage: {
-                type: Type.STRING,
-                description: 'Detected language of the submission (e.g., Bengali, English, Bilingual).',
+        const response = await ai.models.generateContent({
+          model: 'gemini-3.8-flash',
+          contents: prompt,
+          config: {
+            systemInstruction,
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                detectedLanguage: {
+                  type: Type.STRING,
+                  description: 'Detected language of the submission (e.g., Bengali, English, Bilingual).',
+                },
+                suggestedCategory: {
+                  type: Type.STRING,
+                  description: 'One of NEWS, LIVE_NEWS, DOCUMENTARY, EDUCATION, SCIENCE, PUBLIC_SERVICE, COMMUNITY, or ENTERTAINMENT if rejected for entertainment.',
+                },
+                suggestedAgeRating: {
+                  type: Type.STRING,
+                  description: 'One of ALL, 12+, 16+, 18+.',
+                },
+                complianceStatus: {
+                  type: Type.STRING,
+                  description: 'APPROVED or REJECTED.',
+                },
+                riskScore: {
+                  type: Type.NUMBER,
+                  description: 'Policy and editorial risk score from 0 (fully compliant) to 100 (severe violation or off-mandate entertainment).',
+                },
+                isJournalisticOrHumanitarian: {
+                  type: Type.BOOLEAN,
+                  description: 'True ONLY if content is genuine journalistic news or humanitarian/mankind documentary; False if general entertainment.',
+                },
+                noHateSpeech: { type: Type.BOOLEAN },
+                noGraphicViolence: { type: Type.BOOLEAN },
+                licensingAwareness: { type: Type.BOOLEAN },
+                privacyRespect: { type: Type.BOOLEAN },
+                noPropaganda: { type: Type.BOOLEAN },
+                reasoning: {
+                  type: Type.STRING,
+                  description: 'Clear 2-3 sentence editorial compliance explanation.',
+                },
               },
-              suggestedCategory: {
-                type: Type.STRING,
-                description: 'One of NEWS, LIVE_NEWS, DOCUMENTARY, EDUCATION, SCIENCE, PUBLIC_SERVICE, COMMUNITY, or ENTERTAINMENT if rejected for entertainment.',
-              },
-              suggestedAgeRating: {
-                type: Type.STRING,
-                description: 'One of ALL, 12+, 16+, 18+.',
-              },
-              complianceStatus: {
-                type: Type.STRING,
-                description: 'APPROVED or REJECTED.',
-              },
-              riskScore: {
-                type: Type.NUMBER,
-                description: 'Policy and editorial risk score from 0 (fully compliant) to 100 (severe violation or off-mandate entertainment).',
-              },
-              isJournalisticOrHumanitarian: {
-                type: Type.BOOLEAN,
-                description: 'True ONLY if content is genuine journalistic news or humanitarian/mankind documentary; False if general entertainment.',
-              },
-              noHateSpeech: { type: Type.BOOLEAN },
-              noGraphicViolence: { type: Type.BOOLEAN },
-              licensingAwareness: { type: Type.BOOLEAN },
-              privacyRespect: { type: Type.BOOLEAN },
-              noPropaganda: { type: Type.BOOLEAN },
-              reasoning: {
-                type: Type.STRING,
-                description: 'Clear 2-3 sentence editorial compliance explanation.',
-              },
+              required: [
+                'detectedLanguage',
+                'suggestedCategory',
+                'suggestedAgeRating',
+                'complianceStatus',
+                'riskScore',
+                'isJournalisticOrHumanitarian',
+                'noHateSpeech',
+                'noGraphicViolence',
+                'licensingAwareness',
+                'privacyRespect',
+                'noPropaganda',
+                'reasoning',
+              ],
             },
-            required: [
-              'detectedLanguage',
-              'suggestedCategory',
-              'suggestedAgeRating',
-              'complianceStatus',
-              'riskScore',
-              'isJournalisticOrHumanitarian',
-              'noHateSpeech',
-              'noGraphicViolence',
-              'licensingAwareness',
-              'privacyRespect',
-              'noPropaganda',
-              'reasoning',
-            ],
           },
-        },
-      });
+        });
 
-      const rawText = (response.text ?? '{}').trim();
-      const parsed = JSON.parse(rawText);
+        const rawText = (response.text ?? '{}').trim();
+        const parsed = JSON.parse(rawText);
 
-      const riskScore = Math.min(100, Math.max(0, Number(parsed.riskScore ?? 50)));
-      const policyPassed =
-        Boolean(parsed.isJournalisticOrHumanitarian) &&
-        Boolean(parsed.noHateSpeech) &&
-        Boolean(parsed.noGraphicViolence) &&
-        Boolean(parsed.licensingAwareness) &&
-        Boolean(parsed.privacyRespect) &&
-        Boolean(parsed.noPropaganda);
+        const riskScore = Math.min(100, Math.max(0, Number(parsed.riskScore ?? 50)));
+        const policyPassed =
+          Boolean(parsed.isJournalisticOrHumanitarian) &&
+          Boolean(parsed.noHateSpeech) &&
+          Boolean(parsed.noGraphicViolence) &&
+          Boolean(parsed.licensingAwareness) &&
+          Boolean(parsed.privacyRespect) &&
+          Boolean(parsed.noPropaganda);
 
-      const isApproved =
-        parsed.complianceStatus === 'APPROVED' &&
-        policyPassed &&
-        riskScore <= 30 &&
-        ALLOWED_Categories.includes(String(parsed.suggestedCategory));
+        const isApproved =
+          parsed.complianceStatus === 'APPROVED' &&
+          policyPassed &&
+          riskScore <= 30 &&
+          ALLOWED_Categories.includes(String(parsed.suggestedCategory));
 
-      const safeCategory = ALLOWED_Categories.includes(String(parsed.suggestedCategory))
-        ? String(parsed.suggestedCategory)
-        : 'NEWS';
+        const safeCategory = ALLOWED_Categories.includes(String(parsed.suggestedCategory))
+          ? String(parsed.suggestedCategory)
+          : 'NEWS';
 
-      const complianceScore = isApproved
-        ? Math.max(75, Math.min(100, Math.round(100 - riskScore)))
-        : Math.max(0, Math.min(69, Math.round(100 - riskScore)));
+        const complianceScore = isApproved
+          ? Math.max(75, Math.min(100, Math.round(100 - riskScore)))
+          : Math.max(0, Math.min(69, Math.round(100 - riskScore)));
 
-      res.json({
-        id: `audit-${Date.now().toString(36)}-${crypto.randomUUID().slice(0, 6)}`,
-        title: cleanTitle,
-        detectedLanguage: String(parsed.detectedLanguage || 'Bengali / English'),
-        suggestedCategory: isApproved ? safeCategory : String(parsed.suggestedCategory || 'OTHER'),
-        suggestedAgeRating: ['ALL', '12+', '16+', '18+'].includes(String(parsed.suggestedAgeRating))
-          ? String(parsed.suggestedAgeRating)
-          : 'ALL',
-        complianceStatus: isApproved ? 'APPROVED' : 'REJECTED',
-        riskScore,
-        complianceScore,
-        isJournalisticOrHumanitarian: Boolean(parsed.isJournalisticOrHumanitarian),
-        policyChecks: {
-          noHateSpeech: Boolean(parsed.noHateSpeech),
-          noGraphicViolence: Boolean(parsed.noGraphicViolence),
-          licensingAwareness: Boolean(parsed.licensingAwareness),
-          privacyRespect: Boolean(parsed.privacyRespect),
-          noPropaganda: Boolean(parsed.noPropaganda),
-        },
-        reasoning: String(
-          parsed.reasoning ||
-            (isApproved
-              ? 'Approved under Bengal TV Journalistic & Humanitarian Broadcast Standards.'
-              : 'Submission does not meet Bengal TV journalistic news and humanitarian documentary requirements.')
-        ),
-        reviewedByHuman: false,
-        reviewerNotes: 'Bengal TV Gemini AI Editorial & Censorship Gate',
-        timestamp: new Date().toISOString(),
-      });
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Compliance analysis failed.';
-      console.error('Gemini compliance error:', message);
-      res.status(500).json({ error: message });
+        res.json({
+          id: `audit-${Date.now().toString(36)}-${crypto.randomUUID().slice(0, 6)}`,
+          title: cleanTitle,
+          detectedLanguage: String(parsed.detectedLanguage || 'Bengali / English'),
+          suggestedCategory: isApproved ? safeCategory : String(parsed.suggestedCategory || 'OTHER'),
+          suggestedAgeRating: ['ALL', '12+', '16+', '18+'].includes(String(parsed.suggestedAgeRating))
+            ? String(parsed.suggestedAgeRating)
+            : 'ALL',
+          complianceStatus: isApproved ? 'APPROVED' : 'REJECTED',
+          riskScore,
+          complianceScore,
+          isJournalisticOrHumanitarian: Boolean(parsed.isJournalisticOrHumanitarian),
+          policyChecks: {
+            noHateSpeech: Boolean(parsed.noHateSpeech),
+            noGraphicViolence: Boolean(parsed.noGraphicViolence),
+            licensingAwareness: Boolean(parsed.licensingAwareness),
+            privacyRespect: Boolean(parsed.privacyRespect),
+            noPropaganda: Boolean(parsed.noPropaganda),
+          },
+          reasoning: String(
+            parsed.reasoning ||
+              (isApproved
+                ? 'Approved under Bengal TV Journalistic & Humanitarian Broadcast Standards.'
+                : 'Submission does not meet Bengal TV journalistic news and humanitarian documentary requirements.')
+          ),
+          reviewedByHuman: false,
+          reviewerNotes: 'Bengal TV Editorial & Standards Gate',
+          timestamp: new Date().toISOString(),
+        });
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : 'Compliance analysis failed.';
+        console.error('Gemini compliance error:', message);
+        res.status(500).json({ error: message });
+      }
     }
-  });
+  );
 
-  // 3. Safe Public M3U Playlist Proxy (/api/m3u-proxy?url=...)
-  app.get('/api/m3u-proxy', async (req: Request, res: Response) => {
+  // 3. Hardened Public M3U Playlist Proxy (/api/m3u-proxy?url=...)
+  app.get('/api/m3u-proxy', m3uProxyRateLimit, async (req: Request, res: Response) => {
     const targetUrl = String(req.query.url || '').trim();
-    if (!isSafeExternalM3uUrl(targetUrl)) {
-      res.status(400).json({ error: 'Invalid or disallowed playlist URL.' });
+    if (!targetUrl) {
+      res.status(400).json({ error: 'Missing playlist URL.' });
       return;
     }
+
     try {
-      const upstream = await fetch(targetUrl, {
-        headers: { 'User-Agent': 'BengalTV-M3U-Ingest/2.0' },
-      });
-      if (!upstream.ok) {
-        res.status(upstream.status).json({ error: `Upstream HTTP ${upstream.status}` });
-        return;
-      }
-      const text = await upstream.text();
+      const text = await safeFetchExternalM3u(targetUrl);
       res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
       res.send(text);
     } catch (err: unknown) {
+      const status =
+        typeof err === 'object' && err !== null && 'status' in err
+          ? Number((err as { status?: number }).status)
+          : 0;
       const message = err instanceof Error ? err.message : 'Failed to fetch remote M3U.';
-      res.status(502).json({ error: message });
+      if (
+        message.includes('Disallowed') ||
+        message.includes('HTTPS') ||
+        message.includes('restricted') ||
+        message.includes('Invalid URL')
+      ) {
+        res.status(400).json({ error: message });
+        return;
+      }
+      res.status(status >= 400 && status < 600 ? status : 502).json({ error: message });
     }
   });
 

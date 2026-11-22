@@ -4,7 +4,6 @@ import {
   Pause,
   Volume2,
   VolumeX,
-  Tv,
   Radio,
   ChevronUp,
   ChevronDown,
@@ -24,8 +23,8 @@ import {
 import { BroadcastItem, TimeshiftPolicy } from '../types/broadcast';
 import UniversalVideoPlayer from './UniversalVideoPlayer';
 import BreakingNewsTicker from './BreakingNewsTicker';
+import ChannelLogoAvatar from './ChannelLogoAvatar';
 import { InMemoryTimeshiftDvr, TimeshiftBufferState } from '../utils/timeshiftBuffer';
-import { BENGAL_TV_OFFICIAL_LOGO } from '../data/iptvChannels';
 
 interface TvViewerConsoleProps {
   channels: BroadcastItem[];
@@ -46,35 +45,6 @@ const EDITORIAL_TABS = [
   { id: 'CITIZEN', label: 'Citizen Uploads' },
   { id: 'FAVORITES', label: 'Saved' },
 ];
-
-function ChannelLogoAvatar({
-  logoUrl,
-  isActive,
-}: {
-  logoUrl?: string;
-  isActive: boolean;
-}) {
-  const [failed, setFailed] = useState(false);
-
-  if (!logoUrl || failed) {
-    return (
-      <Tv
-        size={16}
-        className={isActive ? 'text-[#0066CC]' : 'text-[#6E6E73]'}
-      />
-    );
-  }
-
-  return (
-    <img
-      src={logoUrl}
-      alt=""
-      referrerPolicy="no-referrer"
-      onError={() => setFailed(true)}
-      className="w-full h-full object-contain p-0.5"
-    />
-  );
-}
 
 export default function TvViewerConsole({
   channels,
@@ -200,7 +170,7 @@ export default function TvViewerConsole({
     };
   }, []);
 
-  const activeStripRef = useRef<HTMLDivElement>(null);
+  const activeStripRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (activeStripRef.current) {
       activeStripRef.current.scrollIntoView({
@@ -476,10 +446,6 @@ export default function TvViewerConsole({
               <span className="font-bold text-white truncate text-xs sm:text-sm">
                 {activeChannel.title}
               </span>
-              <span className="text-[#38383E] hidden sm:inline">·</span>
-              <span className="text-[#98989F] shrink-0 text-xs hidden sm:inline">
-                {activeChannel.categoryLabel}
-              </span>
             </div>
 
             <div className="flex items-center gap-3 shrink-0 text-xs">
@@ -702,42 +668,30 @@ export default function TvViewerConsole({
               No channels match your current filter. Select another regional desk or load additional streams from the M3U Directory.
             </div>
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-2">
               {filteredChannels.slice(0, 24).map((c) => {
                 const isActive = c.id === activeChannel.id;
                 return (
-                  <div
+                  <button
                     key={c.id}
+                    type="button"
                     ref={isActive ? activeStripRef : undefined}
                     onClick={() => onSelectChannel(c)}
-                    className={`p-3.5 rounded-2xl border flex flex-col justify-between cursor-pointer transition-all ${
+                    className={`px-2.5 py-2 rounded-xl border flex items-center gap-2.5 min-w-0 text-left cursor-pointer transition-all ${
                       isActive
                         ? 'bg-[#121929] border-[#0066CC] ring-2 ring-[#0066CC]/25 shadow-md'
                         : 'bg-[#121216] border-[#202026] hover:bg-[#18181E] hover:border-[#303038] shadow-2xs'
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-2 mb-2.5">
-                      <div className="w-9 h-9 rounded-xl bg-[#1A1A20] border border-[#282832] flex items-center justify-center overflow-hidden shrink-0">
-                        <ChannelLogoAvatar logoUrl={c.logoUrl} isActive={isActive} />
-                      </div>
-                      <span className="text-[10px] font-mono tabular-nums text-[#8E8E93]">
-                        CH {c.channelNumber || '100'}
-                      </span>
-                    </div>
-
-                    <div>
-                      <div
-                        className={`text-xs font-bold line-clamp-2 leading-snug ${
-                          isActive ? 'text-[#3390EC]' : 'text-white'
-                        }`}
-                      >
-                        {c.title}
-                      </div>
-                      <div className="text-[11px] text-[#8E8E93] truncate mt-1">
-                        {c.location}
-                      </div>
-                    </div>
-                  </div>
+                    <ChannelLogoAvatar channel={c} size="sm" />
+                    <span
+                      className={`text-xs font-semibold truncate ${
+                        isActive ? 'text-[#3390EC]' : 'text-white'
+                      }`}
+                    >
+                      {c.title}
+                    </span>
+                  </button>
                 );
               })}
             </div>
@@ -750,12 +704,7 @@ export default function TvViewerConsole({
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <img
-                    src={activeChannel.logoUrl || BENGAL_TV_OFFICIAL_LOGO}
-                    alt=""
-                    referrerPolicy="no-referrer"
-                    className="w-8 h-8 rounded-lg object-contain bg-[#1A1A20] border border-[#282832] p-0.5 shrink-0 shadow-2xs"
-                  />
+                  <ChannelLogoAvatar channel={activeChannel} size="md" />
                   <h2 className="text-base font-bold text-white truncate">
                     {activeChannel.title}
                   </h2>
@@ -830,7 +779,7 @@ export default function TvViewerConsole({
             <div className="space-y-2">
               <div className="flex items-center gap-2 text-xs font-semibold text-[#30D158]">
                 <ShieldCheck size={15} />
-                <span>AI-Vetted Global & Community Broadcasts</span>
+                <span>Verified Global & Community Broadcasts</span>
               </div>
               <h3 className="text-base font-bold text-white">
                 Broadcast Your Field Report or Documentary
@@ -920,24 +869,9 @@ export default function TvViewerConsole({
                       : 'hover:bg-[#1A1A20] text-[#E5E5EA]'
                   }`}
                 >
-                  <div className="flex items-center gap-3 truncate">
-                    <span
-                      className={`font-mono tabular-nums text-xs w-8 shrink-0 ${
-                        isActive ? 'text-white/85' : 'text-[#8E8E93]'
-                      }`}
-                    >
-                      {c.channelNumber || '100'}
-                    </span>
-                    <div className="truncate">
-                      <div className="text-xs font-semibold truncate">{c.title}</div>
-                      <div
-                        className={`text-[10px] truncate ${
-                          isActive ? 'text-white/85' : 'text-[#8E8E93]'
-                        }`}
-                      >
-                        {c.location} · {c.categoryLabel}
-                      </div>
-                    </div>
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <ChannelLogoAvatar channel={c} size="sm" />
+                    <span className="text-xs font-semibold truncate">{c.title}</span>
                   </div>
 
                   <button

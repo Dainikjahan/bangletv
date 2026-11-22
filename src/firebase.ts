@@ -32,6 +32,8 @@ import type {
   ContentCategory,
   DistributionScope,
   LicenceType,
+  RightsAuditAction,
+  RightsAuditLogEntry,
   RightsStatus,
   UserRole,
 } from './types/broadcast';
@@ -603,6 +605,127 @@ export async function approveRightsLedgerEntry(
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function updateRightsLedgerMetadata(input: {
+  id: string;
+  authorId: string;
+  title: string;
+  rightsHolder: string;
+  licenceType: LicenceType | '';
+  requestedLicenceType: LicenceType;
+  licenceUrl: string;
+  territory: string;
+  expiry: string;
+  rightsStatus: RightsStatus;
+}): Promise<void> {
+  const safeId = sanitizeId(input.id, `rl-${Date.now().toString(36)}`);
+  const path = `rights_ledger/${safeId}`;
+  if (!db) {
+    handleFirestoreError(new Error('Firestore is not configured.'), OperationType.WRITE, path);
+  }
+
+  const ref = doc(db, 'rights_ledger', safeId);
+  try {
+    const snap = await getDoc(ref);
+    if (snap.exists()) {
+      await updateDoc(ref, {
+        rightsHolder: input.rightsHolder.trim().slice(0, 120),
+        licenceType: input.licenceType,
+        requestedLicenceType: input.requestedLicenceType,
+        licenceUrl: input.licenceUrl.trim().slice(0, 600),
+        territory: clampString(input.territory || 'Global', 1, 80, 'Global'),
+        expiry: input.expiry.trim().slice(0, 32),
+        rightsStatus: input.rightsStatus,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(ref, {
+        id: safeId,
+        authorId: sanitizeId(input.authorId, 'editorial-desk'),
+        title: clampString(input.title, 2, 140, 'Broadcast Item'),
+        rightsHolder: input.rightsHolder.trim().slice(0, 120),
+        licenceType: input.licenceType,
+        requestedLicenceType: input.requestedLicenceType,
+        licenceUrl: input.licenceUrl.trim().slice(0, 600),
+        territory: clampString(input.territory || 'Global', 1, 80, 'Global'),
+        expiry: input.expiry.trim().slice(0, 32),
+        rightsStatus: input.rightsStatus,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function recordRightsAuditLog(input: {
+  itemId: string;
+  itemTitle: string;
+  action: RightsAuditAction;
+  actorUid: string;
+  actorEmail: string;
+  actorRole: Extract<UserRole, 'editor' | 'admin'>;
+  licenceType: LicenceType | '';
+  rightsHolder: string;
+  expiry: string;
+  note: string;
+}): Promise<void> {
+  const logId = sanitizeId(`audit-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`);
+  const path = `rights_audit_logs/${logId}`;
+  if (!db) {
+    handleFirestoreError(new Error('Firestore is not configured.'), OperationType.CREATE, path);
+  }
+
+  const createdAtIso = new Date().toISOString();
+  try {
+    await setDoc(doc(db, 'rights_audit_logs', logId), {
+      id: logId,
+      itemId: sanitizeId(input.itemId),
+      itemTitle: clampString(input.itemTitle, 1, 140, 'Broadcast Item'),
+      action: input.action,
+      actorUid: sanitizeId(input.actorUid),
+      actorEmail: String(input.actorEmail || '').trim().slice(0, 160),
+      actorRole: input.actorRole,
+      licenceType: input.licenceType,
+      rightsHolder: input.rightsHolder.trim().slice(0, 120),
+      expiry: input.expiry.trim().slice(0, 32),
+      note: input.note.trim().slice(0, 300),
+      createdAtIso,
+      createdAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export function subscribeRightsAuditLogs(
+  onData: (entries: RightsAuditLogEntry[]) => void
+): Unsubscribe {
+  if (!db) {
+    onData([]);
+    return () => {};
+  }
+  const path = 'rights_audit_logs';
+  try {
+    return onSnapshot(
+      collection(db, 'rights_audit_logs'),
+      (snapshot) => {
+        const logs = snapshot.docs.map((d) => d.data() as RightsAuditLogEntry);
+        logs.sort((a, b) => (b.createdAtIso || '').localeCompare(a.createdAtIso || ''));
+        onData(logs.slice(0, 100));
+      },
+      (error) => {
+        console.warn(`Firestore rights audit logs listener offline (${path}):`, error?.message || error);
+        onData([]);
+      }
+    );
+  } catch (err) {
+    console.warn('Unable to attach Firestore rights audit logs listener:', err);
+    onData([]);
+    return () => {};
   }
 }
 

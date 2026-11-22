@@ -42,7 +42,7 @@ export default function ConstitutionViewer() {
       titleEn: 'Explicit Distribution Permission',
       titleBn: 'স্পষ্ট বিতরণ অনুমতি',
       descEn:
-        'Contributors explicitly choose whether an AI-approved report is shared within their community desk or globally.',
+        'Contributors explicitly choose whether an approved report is shared within their community desk or globally.',
       descBn:
         'নির্মাতার স্পষ্ট অনুমতি অনুসারে অনুমোদিত প্রতিবেদন কমিউনিটি বা বৈশ্বিক পরিসরে সম্প্রচারিত হয়।',
       sectionRef: '§8 & §69',
@@ -69,12 +69,12 @@ export default function ConstitutionViewer() {
     },
     {
       id: 'inv-6',
-      titleEn: 'Auditable AI Compliance Gate',
-      titleBn: 'স্বচ্ছ এআই কমপ্লায়েন্স অডিট',
+      titleEn: 'Auditable Compliance Gate',
+      titleBn: 'স্বচ্ছ কমপ্লায়েন্স অডিট',
       descEn:
-        'All user-submitted broadcasts pass through automated censorship and journalistic compliance screening prior to publication.',
+        'All user-submitted broadcasts pass through editorial standards and journalistic compliance screening prior to publication.',
       descBn:
-        'সকল আপলোডকৃত ভিডিও সম্প্রচারের পূর্বে স্বয়ংক্রিয় এআই নীতিমালা যাচাই প্রক্রিয়ায় উত্তীর্ণ হতে হয়।',
+        'সকল আপলোডকৃত ভিডিও সম্প্রচারের পূর্বে স্বয়ংক্রিয় নীতিমালা যাচাই প্রক্রিয়ায় উত্তীর্ণ হতে হয়।',
       sectionRef: '§14 & §72',
     },
   ];
@@ -115,7 +115,7 @@ export default function ConstitutionViewer() {
                   : 'text-[#6E6E73] hover:text-[#1D1D1F]'
               }`}
             >
-              AI Compliance Monitor
+              Compliance Monitor
             </button>
             <button
               type="button"
@@ -283,7 +283,7 @@ export default function ConstitutionViewer() {
               {[
                 { step: '01', name: 'Identity', desc: 'Verified Contributors' },
                 { step: '02', name: 'Community', desc: 'Regional News Desks' },
-                { step: '03', name: 'Compliance', desc: 'Gemini Editorial Filter' },
+                { step: '03', name: 'Compliance', desc: 'Editorial Policy Filter' },
                 { step: '04', name: 'Federation', desc: 'Consent-Based Sharing' },
                 { step: '05', name: 'Broadcast', desc: 'Resilient HLS & DVR' },
               ].map((l) => (

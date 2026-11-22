@@ -1,4 +1,5 @@
-import { AiModerationResult, ContentCategory } from '../types/broadcast';
+import { AiModerationResult } from '../types/broadcast';
+import { auth } from '../firebase';
 
 export interface ComplianceAnalysisResponse extends AiModerationResult {
   complianceScore?: number;
@@ -6,6 +7,20 @@ export interface ComplianceAnalysisResponse extends AiModerationResult {
 }
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
+
+async function getOptionalAuthHeaders(): Promise<Record<string, string>> {
+  try {
+    if (auth?.currentUser) {
+      const token = await auth.currentUser.getIdToken();
+      if (token) {
+        return { Authorization: `Bearer ${token}` };
+      }
+    }
+  } catch {
+    // Proceed cleanly when auth token is unavailable in preview
+  }
+  return {};
+}
 
 /**
  * Calls the server-side Bengal TV Gemini AI Censorship & Broadcast Compliance Gateway (/api/compliance/analyze).
@@ -20,10 +35,12 @@ export async function analyzeContentStandards(
   transcriptNotes?: string
 ): Promise<ComplianceAnalysisResponse> {
   const targetUrl = `${API_BASE}/api/compliance/analyze`;
+  const authHeaders = await getOptionalAuthHeaders();
   const response = await fetch(targetUrl, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
+      ...authHeaders,
     },
     body: JSON.stringify({
       title,
@@ -52,11 +69,13 @@ export async function uploadVideoBinary(
   file: File
 ): Promise<{ videoUrl: string; fileName: string; bytes: number }> {
   const targetUrl = `${API_BASE}/api/uploads`;
+  const authHeaders = await getOptionalAuthHeaders();
   const response = await fetch(targetUrl, {
     method: 'POST',
     headers: {
       'Content-Type': file.type || 'application/octet-stream',
       'X-File-Name': encodeURIComponent(file.name),
+      ...authHeaders,
     },
     body: file,
   });

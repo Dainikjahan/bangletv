@@ -30,5 +30,8 @@ jobs:
       - name: Typecheck / Lint
         run: npm run lint
 
+      - name: Lint Firestore Security Rules
+        run: npx eslint firestore.rules
+
       - name: Build frontend
         run: npm run build

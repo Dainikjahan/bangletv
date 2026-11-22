@@ -12,9 +12,9 @@ import {
   Tv,
   RefreshCw,
   ExternalLink,
+  PictureInPicture2,
 } from 'lucide-react';
 import { BroadcastItem } from '../types/broadcast';
-import { BENGAL_TV_OFFICIAL_LOGO } from '../data/iptvChannels';
 
 interface UniversalVideoPlayerProps {
   channel: BroadcastItem;
@@ -60,30 +60,24 @@ export default function UniversalVideoPlayer({
   const videoRef = useRef<HTMLVideoElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const logoImageRef = useRef<HTMLImageElement | null>(null);
   const hlsRef = useRef<Hls | null>(null);
   const touchStartRef = useRef<{ x: number; y: number; time: number } | null>(null);
   const lastTapRef = useRef<{ x: number; time: number } | null>(null);
   const osdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const recoveryRef = useRef<{ networkRetries: number; mediaRetries: number }>({
+    networkRetries: 0,
+    mediaRetries: 0,
+  });
 
   const [sourceIndex, setSourceIndex] = useState<number>(0);
+  const [failedIndices, setFailedIndices] = useState<number[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [showOsd, setShowOsd] = useState<boolean>(false);
   const [showSourceMenu, setShowSourceMenu] = useState<boolean>(false);
-  const [bugPosition, setBugPosition] = useState<'bottom-right' | 'top-right'>('bottom-right');
   const [doubleTapFeedback, setDoubleTapFeedback] = useState<'left' | 'right' | null>(null);
   const [refreshKey, setRefreshKey] = useState<number>(0);
   const [syncFeedback, setSyncFeedback] = useState<string | null>(null);
-
-  // Preload official Bengal TV broadcast logo for canvas fallback rendering
-  useEffect(() => {
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.src = BENGAL_TV_OFFICIAL_LOGO;
-    img.onload = () => {
-      logoImageRef.current = img;
-    };
-  }, []);
+  const [isPipActive, setIsPipActive] = useState<boolean>(false);
 
   const getYouTubeId = useCallback((urlOrId?: string): string | null => {
     if (!urlOrId) return null;
@@ -258,16 +252,23 @@ export default function UniversalVideoPlayer({
 
   useEffect(() => {
     setSourceIndex(0);
+    setFailedIndices([]);
     setIsLoading(true);
     setShowSourceMenu(false);
+    recoveryRef.current = { networkRetries: 0, mediaRetries: 0 };
   }, [channel.id, channel.videoUrl]);
 
+  useEffect(() => {
+    recoveryRef.current = { networkRetries: 0, mediaRetries: 0 };
+  }, [sourceIndex, refreshKey]);
+
   const handleNextCandidate = useCallback(() => {
+    setFailedIndices((prev) => (prev.includes(sourceIndex) ? prev : [...prev, sourceIndex]));
     setSourceIndex((prev) => {
       if (prev >= streamCandidates.length) return prev;
       return prev + 1;
     });
-  }, [streamCandidates.length]);
+  }, [sourceIndex, streamCandidates.length]);
 
   useEffect(() => {
     if (sourceIndex >= streamCandidates.length) {
@@ -408,6 +409,7 @@ export default function UniversalVideoPlayer({
 
       hls.on(Hls.Events.MANIFEST_PARSED, () => {
         if (cancelled) return;
+        recoveryRef.current = { networkRetries: 0, mediaRetries: 0 };
         setIsLoading(false);
         if (isPlayingRef.current) {
           video.play().catch(() => {});
@@ -415,9 +417,30 @@ export default function UniversalVideoPlayer({
       });
 
       hls.on(Hls.Events.ERROR, (_event, data) => {
-        if (!cancelled && data.fatal) {
-          handleNextCandidate();
+        if (cancelled || !data.fatal) return;
+
+        if (
+          data.type === Hls.ErrorTypes.NETWORK_ERROR &&
+          recoveryRef.current.networkRetries < 2
+        ) {
+          recoveryRef.current.networkRetries += 1;
+          hls.startLoad();
+          return;
         }
+
+        if (
+          data.type === Hls.ErrorTypes.MEDIA_ERROR &&
+          recoveryRef.current.mediaRetries < 2
+        ) {
+          recoveryRef.current.mediaRetries += 1;
+          if (recoveryRef.current.mediaRetries === 2) {
+            hls.swapAudioCodec();
+          }
+          hls.recoverMediaError();
+          return;
+        }
+
+        handleNextCandidate();
       });
     } else {
       video.src = currentCandidate.url;
@@ -445,6 +468,71 @@ export default function UniversalVideoPlayer({
       }
     };
   }, [currentCandidate.url, currentCandidate.type, handleNextCandidate, refreshKey]);
+
+  // Playback Freeze & Stall Auto-Failover Watchdog for HLS/Direct Streams
+  useEffect(() => {
+    if (
+      (currentCandidate.type !== 'hls' && currentCandidate.type !== 'direct') ||
+      !isPlaying
+    ) {
+      return;
+    }
+
+    let lastTime = videoRef.current?.currentTime ?? 0;
+    let stallTicks = 0;
+
+    const timer = setInterval(() => {
+      const video = videoRef.current;
+      if (!video || !isPlayingRef.current) return;
+
+      const currentTime = video.currentTime;
+      const isFrozen =
+        !video.ended &&
+        (video.readyState < 2 || (Math.abs(currentTime - lastTime) < 0.05 && !video.paused));
+
+      if (isFrozen) {
+        stallTicks += 1;
+        if (stallTicks === 3 && hlsRef.current) {
+          hlsRef.current.startLoad(-1);
+        } else if (stallTicks >= 5) {
+          handleNextCandidate();
+        }
+      } else {
+        stallTicks = 0;
+      }
+      lastTime = currentTime;
+    }, 3000);
+
+    return () => clearInterval(timer);
+  }, [currentCandidate.type, currentCandidate.url, isPlaying, handleNextCandidate, refreshKey]);
+
+  // Keep Picture-in-Picture state synchronized with browser events
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    const onEnter = () => setIsPipActive(true);
+    const onLeave = () => setIsPipActive(false);
+    video.addEventListener('enterpictureinpicture', onEnter);
+    video.addEventListener('leavepictureinpicture', onLeave);
+    return () => {
+      video.removeEventListener('enterpictureinpicture', onEnter);
+      video.removeEventListener('leavepictureinpicture', onLeave);
+    };
+  }, [currentCandidate.url, currentCandidate.type]);
+
+  const handleTogglePip = async () => {
+    const video = videoRef.current;
+    if (!video || !document.pictureInPictureEnabled) return;
+    try {
+      if (document.pictureInPictureElement) {
+        await document.exitPictureInPicture();
+      } else {
+        await video.requestPictureInPicture();
+      }
+    } catch {
+      // Ignore browser gesture/policy errors cleanly
+    }
+  };
 
   // Studio Standby Canvas Fallback (Draws official Bengal TV emblem)
   useEffect(() => {
@@ -480,10 +568,6 @@ export default function UniversalVideoPlayer({
       }
       ctx.restore();
 
-      if (logoImageRef.current) {
-        ctx.drawImage(logoImageRef.current, w / 2 - 64, h / 2 - 110, 128, 128);
-      }
-
       ctx.fillStyle = '#141416';
       ctx.fillRect(40, h - 104, w - 80, 68);
       ctx.strokeStyle = '#2C2C2E';
@@ -496,7 +580,7 @@ export default function UniversalVideoPlayer({
 
       ctx.font = '13px "JetBrains Mono", monospace';
       ctx.fillStyle = '#A1A1A6';
-      ctx.fillText(`BENGAL TV BROADCAST DESK · ${channel.categoryLabel || 'LIVE'}`, 60, h - 46);
+      ctx.fillText(`CH ${channel.channelNumber || '100'} · ${channel.categoryLabel || 'LIVE'}`, 60, h - 46);
 
       animId = requestAnimationFrame(render);
     };
@@ -632,30 +716,7 @@ export default function UniversalVideoPlayer({
         />
       )}
 
-      {/* 5. PERMANENT ON-AIR OFFICIAL BENGAL TV STATION BUG (Published on Cloudflare Broadcast) */}
-      <div
-        aria-label="Bengal TV Official Broadcast Watermark"
-        className={`pointer-events-none absolute z-20 flex items-center gap-2 bg-white/92 backdrop-blur-md border border-black/10 rounded-xl px-2.5 py-1.5 shadow-md transition-all duration-300 ${
-          bugPosition === 'bottom-right' ? 'bottom-3.5 right-3.5' : 'top-14 right-3.5'
-        }`}
-      >
-        <img
-          src={BENGAL_TV_OFFICIAL_LOGO}
-          alt="বেঙ্গল টিভি"
-          referrerPolicy="no-referrer"
-          className="w-7 h-7 sm:w-8 sm:h-8 rounded-md object-contain bg-white shrink-0"
-        />
-        <div className="leading-tight pr-0.5">
-          <div className="text-[11px] font-extrabold tracking-tight text-[#1D1D1F] whitespace-nowrap">
-            বেঙ্গল টিভি
-          </div>
-          <div className="text-[9px] font-semibold tracking-wider uppercase text-[#6E6E73] whitespace-nowrap">
-            BENGAL TV
-          </div>
-        </div>
-      </div>
-
-      {/* 6. Sync Toast */}
+      {/* 5. Sync Toast */}
       {syncFeedback && (
         <div className="absolute top-14 left-1/2 -translate-x-1/2 z-50 bg-white/95 border border-[#E5E5EA] text-[#1D1D1F] px-4 py-2 rounded-xl text-xs font-semibold shadow-lg flex items-center gap-2 pointer-events-none">
           <CheckCircle2 size={14} className="text-[#1F7A3F]" />
@@ -737,13 +798,23 @@ export default function UniversalVideoPlayer({
                       <div className="flex items-center gap-2 truncate">
                         <Tv
                           size={12}
-                          className={sourceIndex === idx ? 'text-[#0066CC]' : 'text-[#6E6E73]'}
+                          className={
+                            sourceIndex === idx
+                              ? 'text-[#0066CC]'
+                              : failedIndices.includes(idx)
+                              ? 'text-[#D70015]'
+                              : 'text-[#6E6E73]'
+                          }
                         />
                         <span className="truncate">{src.label}</span>
                       </div>
-                      {sourceIndex === idx && (
+                      {sourceIndex === idx ? (
                         <CheckCircle2 size={13} className="text-[#0066CC] shrink-0" />
-                      )}
+                      ) : failedIndices.includes(idx) ? (
+                        <span className="text-[10px] font-medium text-[#D70015] shrink-0">
+                          Offline
+                        </span>
+                      ) : null}
                     </button>
                   ))}
                 </div>
@@ -762,17 +833,6 @@ export default function UniversalVideoPlayer({
               className={isLoading ? 'animate-spin text-[#0066CC]' : 'text-[#1F7A3F]'}
             />
             <span className="hidden sm:inline">Sync</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() =>
-              setBugPosition((prev) => (prev === 'bottom-right' ? 'top-right' : 'bottom-right'))
-            }
-            className="hidden md:flex px-2.5 py-1 bg-white/92 hover:bg-white text-[#6E6E73] hover:text-[#1D1D1F] rounded-lg border border-black/10 text-[11px] font-medium items-center gap-1 cursor-pointer shadow-sm whitespace-nowrap"
-            title="Move Station Logo Position"
-          >
-            <span>Logo Pos</span>
           </button>
         </div>
 
@@ -801,6 +861,23 @@ export default function UniversalVideoPlayer({
               <Volume2 size={15} className="text-[#1F7A3F]" />
             )}
           </button>
+
+          {typeof document !== 'undefined' &&
+            document.pictureInPictureEnabled &&
+            (currentCandidate.type === 'hls' || currentCandidate.type === 'direct') && (
+              <button
+                type="button"
+                onClick={handleTogglePip}
+                className={`p-1.5 rounded-lg border border-black/10 cursor-pointer shadow-sm ${
+                  isPipActive
+                    ? 'bg-[#0066CC] text-white'
+                    : 'bg-white/92 hover:bg-white text-[#1D1D1F]'
+                }`}
+                title={isPipActive ? 'Exit Picture-in-Picture' : 'Picture-in-Picture'}
+              >
+                <PictureInPicture2 size={15} />
+              </button>
+            )}
 
           <button
             type="button"

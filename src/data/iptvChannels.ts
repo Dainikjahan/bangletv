@@ -1,5 +1,5 @@
 import { BroadcastItem, ContentCategory, EpgProgram } from '../types/broadcast';
-import bengalTvLogo from '../assets/images/bengal_tv_logo_1793813228722.jpg';
+import bengalTvLogo from '../assets/images/bengal_tv_round_emblem_1795378985166.jpg';
 import bengaliNewsroomThumb from '../assets/images/bengali_newsroom_thumb_1793813230510.jpg';
 import humanitarianDocThumb from '../assets/images/humanitarian_doc_thumb_1793813232367.jpg';
 import globalDiplomacyThumb from '../assets/images/global_diplomacy_thumb_1793813231253.jpg';
@@ -67,14 +67,14 @@ function generateEditorialEpg(
   ];
 }
 
-export const PRELOADED_IPTV_CHANNELS: BroadcastItem[] = [
+const RAW_PRELOADED_IPTV_CHANNELS: BroadcastItem[] = [
   // =========================================================================
   // 0. BENGAL TV FLAGSHIP NETWORK DESK
   // =========================================================================
   {
     id: 'ch-bengal-tv-flagship',
     channelNumber: 100,
-    title: 'Bengal TV Flagship (বেঙ্গল টিভি — আমেরিকান ও আন্তর্জাতিক সংবাদ)',
+    title: 'Bengal TV',
     category: 'LIVE_NEWS',
     categoryLabel: 'Flagship US & Global Live Desk',
     location: 'New York · Washington D.C. · Dhaka',
@@ -129,7 +129,7 @@ export const PRELOADED_IPTV_CHANNELS: BroadcastItem[] = [
   {
     id: 'ch-abc-news-live-us',
     channelNumber: 101,
-    title: 'ABC News Live USA (আমেরিকান ২৪/৭ ব্রেকিং নিউজ)',
+    title: 'ABC News Live',
     category: 'LIVE_NEWS',
     categoryLabel: 'American 24/7 Live HLS News',
     location: 'New York · Washington D.C., USA',
@@ -174,7 +174,7 @@ export const PRELOADED_IPTV_CHANNELS: BroadcastItem[] = [
     id: 'ch-somoy-tv',
     youtubeChannelId: 'UCxHoBXkY88Tb8z1Ssj6CWsQ',
     channelNumber: 102,
-    title: 'Somoy TV (সময় টিভি ২৪/৭ সংবাদ)',
+    title: 'Somoy TV',
     category: 'NEWS',
     categoryLabel: 'Bangladesh National News',
     location: 'Dhaka, Bangladesh',
@@ -195,7 +195,7 @@ export const PRELOADED_IPTV_CHANNELS: BroadcastItem[] = [
     openSourceLicense: 'Authorized Public Broadcast',
     ownerCommunityId: 'comm-bd-national',
     distributionScope: 'PUBLIC',
-    currentProgramTitle: 'সময় সংবাদ: জাতীয় ও আন্তর্জাতিক শীর্ষ খবর',
+    currentProgramTitle: 'Somoy News: National & International Headlines',
     currentProgramCategory: 'Bengali News',
     classificationTaxonomy: {
       country: 'Bangladesh',
@@ -216,7 +216,7 @@ export const PRELOADED_IPTV_CHANNELS: BroadcastItem[] = [
     id: 'ch-jamuna-tv',
     youtubeChannelId: 'UCN6sm8iHiPd0cnoUardDAnw',
     channelNumber: 103,
-    title: 'Jamuna Television (যমুনা টিভি অনুসন্ধানী সংবাদ)',
+    title: 'Jamuna TV',
     category: 'NEWS',
     categoryLabel: 'Investigative Bengali News',
     location: 'Baridhara, Dhaka',
@@ -237,7 +237,7 @@ export const PRELOADED_IPTV_CHANNELS: BroadcastItem[] = [
     openSourceLicense: 'Authorized Public Broadcast',
     ownerCommunityId: 'comm-bd-national',
     distributionScope: 'PUBLIC',
-    currentProgramTitle: 'যমুনা অনুসন্ধান ও সরাসরি বুলেটিন',
+    currentProgramTitle: 'Jamuna Investigative Desk & Live Bulletin',
     currentProgramCategory: 'Investigative News',
     classificationTaxonomy: {
       country: 'Bangladesh',
@@ -258,7 +258,7 @@ export const PRELOADED_IPTV_CHANNELS: BroadcastItem[] = [
     id: 'ch-ekattor-tv',
     youtubeChannelId: 'UCtqvtAVmad5zywaziN6CbfA',
     channelNumber: 104,
-    title: 'Ekattor TV 71 (একাত্তর টিভি জার্নাল ও বিশ্লেষণ)',
+    title: 'Ekattor TV',
     category: 'NEWS',
     categoryLabel: 'Bengali Policy & Analysis',
     location: 'Dhaka, Bangladesh',
@@ -279,7 +279,7 @@ export const PRELOADED_IPTV_CHANNELS: BroadcastItem[] = [
     openSourceLicense: 'Authorized Public Broadcast',
     ownerCommunityId: 'comm-bd-national',
     distributionScope: 'PUBLIC',
-    currentProgramTitle: 'একাত্তর জার্নাল ও সমকালীন বিশ্লেষণ',
+    currentProgramTitle: 'Ekattor Journal & Contemporary Analysis',
     currentProgramCategory: 'News & Analysis',
     classificationTaxonomy: {
       country: 'Bangladesh',
@@ -300,7 +300,7 @@ export const PRELOADED_IPTV_CHANNELS: BroadcastItem[] = [
     id: 'ch-independent-tv',
     youtubeChannelId: 'UCATUkaOHwO9EP_W87zCiPbA',
     channelNumber: 105,
-    title: 'Independent Television (ইনডিপেনডেন্ট টিভি সংবাদ)',
+    title: 'Independent TV',
     category: 'NEWS',
     categoryLabel: 'Bangladesh 24/7 News',
     location: 'Tejgaon, Dhaka',
@@ -321,7 +321,7 @@ export const PRELOADED_IPTV_CHANNELS: BroadcastItem[] = [
     openSourceLicense: 'Authorized Public Broadcast',
     ownerCommunityId: 'comm-bd-national',
     distributionScope: 'PUBLIC',
-    currentProgramTitle: 'ইনডিপেনডেন্ট সংবাদ পরিক্রমা',
+    currentProgramTitle: 'Independent News Roundup',
     currentProgramCategory: 'Bengali News',
     classificationTaxonomy: {
       country: 'Bangladesh',
@@ -342,7 +342,7 @@ export const PRELOADED_IPTV_CHANNELS: BroadcastItem[] = [
     id: 'ch-channel-24',
     youtubeChannelId: 'UCHLqIOMPk20w-6cFgkA90jw',
     channelNumber: 106,
-    title: 'Channel 24 (চ্যানেল ২৪ বস্তুনিষ্ঠ সংবাদ)',
+    title: 'Channel 24',
     category: 'NEWS',
     categoryLabel: 'Bangladesh Broadcast News',
     location: 'Tejgaon, Dhaka',
@@ -363,7 +363,7 @@ export const PRELOADED_IPTV_CHANNELS: BroadcastItem[] = [
     openSourceLicense: 'Authorized Public Broadcast',
     ownerCommunityId: 'comm-bd-national',
     distributionScope: 'PUBLIC',
-    currentProgramTitle: 'চ্যানেল ২৪ সরাসরি বুলেটিন',
+    currentProgramTitle: 'Channel 24 Live Bulletin',
     currentProgramCategory: 'Bengali News',
     classificationTaxonomy: {
       country: 'Bangladesh',
@@ -384,7 +384,7 @@ export const PRELOADED_IPTV_CHANNELS: BroadcastItem[] = [
     id: 'ch-dbc-news',
     youtubeChannelId: 'UCUvXoiDEKI8VZJrr58g4VAw',
     channelNumber: 107,
-    title: 'DBC News (ডিবিসি নিউজ ২৪/৭)',
+    title: 'DBC News',
     category: 'NEWS',
     categoryLabel: 'Bangladesh District & National Desk',
     location: 'Mohakhali, Dhaka',
@@ -405,7 +405,7 @@ export const PRELOADED_IPTV_CHANNELS: BroadcastItem[] = [
     openSourceLicense: 'Authorized Public Broadcast',
     ownerCommunityId: 'comm-bd-national',
     distributionScope: 'PUBLIC',
-    currentProgramTitle: 'ডিবিসি সংবাদ: জনপদ ও জাতীয় খবর',
+    currentProgramTitle: 'DBC News: District & National Dispatch',
     currentProgramCategory: 'Bengali News',
     classificationTaxonomy: {
       country: 'Bangladesh',
@@ -426,7 +426,7 @@ export const PRELOADED_IPTV_CHANNELS: BroadcastItem[] = [
     id: 'ch-atn-news',
     youtubeChannelId: 'UCbgcYEdMsuypG2NJ-znBp3w',
     channelNumber: 108,
-    title: 'ATN News (এটিএন নিউজ সার্বক্ষণিক সংবাদ)',
+    title: 'ATN News',
     category: 'NEWS',
     categoryLabel: 'Bengali Rolling News',
     location: 'Karwan Bazar, Dhaka',
@@ -447,7 +447,7 @@ export const PRELOADED_IPTV_CHANNELS: BroadcastItem[] = [
     openSourceLicense: 'Authorized Public Broadcast',
     ownerCommunityId: 'comm-bd-national',
     distributionScope: 'PUBLIC',
-    currentProgramTitle: 'এটিএন নিউজ আওয়ার',
+    currentProgramTitle: 'ATN News Hour',
     currentProgramCategory: 'Bengali News',
     classificationTaxonomy: {
       country: 'Bangladesh',
@@ -468,7 +468,7 @@ export const PRELOADED_IPTV_CHANNELS: BroadcastItem[] = [
     id: 'ch-news24-bd',
     youtubeChannelId: 'UCPREnbhKQP-hsVfsfKP-mCw',
     channelNumber: 109,
-    title: 'News24 Bangladesh (নিউজ২৪ টেলিভিশন)',
+    title: 'News24 BD',
     category: 'NEWS',
     categoryLabel: 'Bengali Investigative & Civic News',
     location: 'Bashundhara, Dhaka',
@@ -489,7 +489,7 @@ export const PRELOADED_IPTV_CHANNELS: BroadcastItem[] = [
     openSourceLicense: 'Authorized Public Broadcast',
     ownerCommunityId: 'comm-bd-national',
     distributionScope: 'PUBLIC',
-    currentProgramTitle: 'নিউজ২৪ প্রাইম বুলেটিন',
+    currentProgramTitle: 'News24 Prime Bulletin',
     currentProgramCategory: 'Bengali News',
     classificationTaxonomy: {
       country: 'Bangladesh',
@@ -510,7 +510,7 @@ export const PRELOADED_IPTV_CHANNELS: BroadcastItem[] = [
     id: 'ch-bbc-bangla',
     youtubeChannelId: 'UChPD2BQ2dJ-w00klQQkc-Qg',
     channelNumber: 110,
-    title: 'BBC News Bangla (বিবিসি নিউজ বাংলা প্রবাহ)',
+    title: 'BBC News Bangla',
     category: 'NEWS',
     categoryLabel: 'International Bengali Journalism',
     location: 'London · Dhaka · Kolkata',
@@ -531,7 +531,7 @@ export const PRELOADED_IPTV_CHANNELS: BroadcastItem[] = [
     openSourceLicense: 'Public Service Broadcaster',
     ownerCommunityId: 'comm-london-eu',
     distributionScope: 'PUBLIC',
-    currentProgramTitle: 'বিবিসি বাংলা প্রবাহ ও বিশ্ব পরিক্রমা',
+    currentProgramTitle: 'BBC News Bangla: World Roundup',
     currentProgramCategory: 'International Bengali News',
     classificationTaxonomy: {
       country: 'United Kingdom / Bangladesh',
@@ -551,7 +551,7 @@ export const PRELOADED_IPTV_CHANNELS: BroadcastItem[] = [
   {
     id: 'ch-newsmax-2-us-live',
     channelNumber: 111,
-    title: 'Newsmax 2 USA Live (আমেরিকান জাতীয় সংবাদ ও পলিটিক্স)',
+    title: 'Newsmax 2',
     category: 'LIVE_NEWS',
     categoryLabel: 'American Live 24/7 HLS News',
     location: 'Washington D.C. · New York, USA',
@@ -595,7 +595,7 @@ export const PRELOADED_IPTV_CHANNELS: BroadcastItem[] = [
   {
     id: 'ch-channel-s-uk',
     channelNumber: 112,
-    title: 'Channel S UK (চ্যানেল এস ইউকে — ব্রিটিশ-বাংলাদেশি কমিউনিটি সংবাদ)',
+    title: 'Channel S UK',
     category: 'COMMUNITY',
     categoryLabel: 'European Bengali Diaspora Desk',
     location: 'London, United Kingdom',
@@ -637,7 +637,7 @@ export const PRELOADED_IPTV_CHANNELS: BroadcastItem[] = [
   {
     id: 'ch-deshebideshe-na',
     channelNumber: 113,
-    title: 'DesheBideshe TV (দেশে বিদেশে টিভি — উত্তর আমেরিকা প্রবাসী সংবাদ)',
+    title: 'DesheBideshe TV',
     category: 'COMMUNITY',
     categoryLabel: 'North America Bengali News',
     location: 'Toronto · New York',
@@ -657,7 +657,7 @@ export const PRELOADED_IPTV_CHANNELS: BroadcastItem[] = [
     openSourceLicense: 'Community Public Broadcast',
     ownerCommunityId: 'comm-usa-east',
     distributionScope: 'PUBLIC',
-    currentProgramTitle: 'দেশে বিদেশে সংবাদ: উত্তর আমেরিকা ও বাংলাদেশ',
+    currentProgramTitle: 'DesheBideshe News: North America & Bangladesh',
     currentProgramCategory: 'Diaspora News',
     classificationTaxonomy: {
       country: 'United States / Canada',
@@ -677,7 +677,7 @@ export const PRELOADED_IPTV_CHANNELS: BroadcastItem[] = [
   {
     id: 'ch-btv-public',
     channelNumber: 114,
-    title: 'BTV Public Service & National News (বাংলাদেশ টেলিভিশন জাতীয় সংবাদ)',
+    title: 'Bangladesh TV',
     category: 'PUBLIC_SERVICE',
     categoryLabel: 'National Public Broadcaster',
     location: 'Rampura, Dhaka',
@@ -698,7 +698,7 @@ export const PRELOADED_IPTV_CHANNELS: BroadcastItem[] = [
     openSourceLicense: 'Public Service Media',
     ownerCommunityId: 'comm-bd-national',
     distributionScope: 'PUBLIC',
-    currentProgramTitle: 'বিটিভি জাতীয় সংবাদ ও জনগুরুত্বপূর্ণ প্রতিবেদন',
+    currentProgramTitle: 'BTV National News & Public Service Report',
     currentProgramCategory: 'Public Service',
     classificationTaxonomy: {
       country: 'Bangladesh',
@@ -722,7 +722,7 @@ export const PRELOADED_IPTV_CHANNELS: BroadcastItem[] = [
   {
     id: 'ch-abc-news-us',
     channelNumber: 201,
-    title: 'ABC News Live (USA National 24/7)',
+    title: 'ABC News',
     category: 'LIVE_NEWS',
     categoryLabel: 'American Live Broadcast News',
     location: 'New York, United States',
@@ -766,7 +766,7 @@ export const PRELOADED_IPTV_CHANNELS: BroadcastItem[] = [
   {
     id: 'ch-cbs-news-us',
     channelNumber: 202,
-    title: 'CBS News Streaming Network (Boston & East Coast Bureau)',
+    title: 'CBS News',
     category: 'LIVE_NEWS',
     categoryLabel: 'American Broadcast Journalism',
     location: 'Boston · New York, USA',
@@ -811,7 +811,7 @@ export const PRELOADED_IPTV_CHANNELS: BroadcastItem[] = [
     id: 'ch-pbs-newshour',
     youtubeChannelId: 'UC6ZFN9Tx6xh-skXCuRHCDpQ',
     channelNumber: 203,
-    title: 'PBS NewsHour (US Public Broadcasting Service)',
+    title: 'PBS NewsHour',
     category: 'NEWS',
     categoryLabel: 'American Public Service News',
     location: 'Arlington · Washington D.C., USA',
@@ -853,7 +853,7 @@ export const PRELOADED_IPTV_CHANNELS: BroadcastItem[] = [
     id: 'ch-nbc-news-us',
     youtubeChannelId: 'UCeY0bbntWzzVIaj2z3QigXg',
     channelNumber: 204,
-    title: 'NBC News NOW (Rockefeller Center Desk)',
+    title: 'NBC News NOW',
     category: 'NEWS',
     categoryLabel: 'American National News',
     location: 'New York, United States',
@@ -894,7 +894,7 @@ export const PRELOADED_IPTV_CHANNELS: BroadcastItem[] = [
   {
     id: 'ch-bloomberg-us',
     channelNumber: 205,
-    title: 'Bloomberg Global Economy & Policy Live (USA)',
+    title: 'Bloomberg TV',
     category: 'LIVE_NEWS',
     categoryLabel: 'Global Economic Journalism',
     location: 'New York, United States',
@@ -934,7 +934,7 @@ export const PRELOADED_IPTV_CHANNELS: BroadcastItem[] = [
   {
     id: 'ch-voa-scripps',
     channelNumber: 206,
-    title: 'Voice of America (VOA News USA 24/7)',
+    title: 'Voice of America',
     category: 'LIVE_NEWS',
     categoryLabel: 'US International Public HLS Media',
     location: 'Washington D.C., United States',
@@ -978,7 +978,7 @@ export const PRELOADED_IPTV_CHANNELS: BroadcastItem[] = [
   {
     id: 'ch-yahoo-finance-us',
     channelNumber: 207,
-    title: 'Yahoo! Finance Live (USA Market & Economic News)',
+    title: 'Yahoo Finance',
     category: 'LIVE_NEWS',
     categoryLabel: 'American Financial & Economic News',
     location: 'New York, United States',
@@ -1022,7 +1022,7 @@ export const PRELOADED_IPTV_CHANNELS: BroadcastItem[] = [
   {
     id: 'ch-bbc-news-uk',
     channelNumber: 301,
-    title: 'BBC News International (London Broadcasting House)',
+    title: 'BBC News',
     category: 'LIVE_NEWS',
     categoryLabel: 'European Public Broadcaster',
     location: 'London, United Kingdom',
@@ -1063,7 +1063,7 @@ export const PRELOADED_IPTV_CHANNELS: BroadcastItem[] = [
     id: 'ch-sky-news-uk',
     youtubeChannelId: 'UCoMdktPbSTixAyNGwb-UYkQ',
     channelNumber: 302,
-    title: 'Sky News UK & Europe Desk (London)',
+    title: 'Sky News',
     category: 'NEWS',
     categoryLabel: 'UK & European Live News',
     location: 'London, United Kingdom',
@@ -1104,7 +1104,7 @@ export const PRELOADED_IPTV_CHANNELS: BroadcastItem[] = [
   {
     id: 'ch-dw-news-eu',
     channelNumber: 303,
-    title: 'DW News English (Deutsche Welle — Berlin)',
+    title: 'DW News',
     category: 'LIVE_NEWS',
     categoryLabel: 'German & European Public Media',
     location: 'Berlin · Bonn, Germany',
@@ -1144,7 +1144,7 @@ export const PRELOADED_IPTV_CHANNELS: BroadcastItem[] = [
   {
     id: 'ch-france24-eu',
     channelNumber: 304,
-    title: 'France 24 English HD (Paris International Desk)',
+    title: 'France 24',
     category: 'LIVE_NEWS',
     categoryLabel: 'European Geopolitics & News',
     location: 'Paris, France',
@@ -1185,7 +1185,7 @@ export const PRELOADED_IPTV_CHANNELS: BroadcastItem[] = [
     id: 'ch-euronews-eu',
     youtubeChannelId: 'UCSrZ3UV4jOidv8ppoVuvW9Q',
     channelNumber: 305,
-    title: 'Euronews English (Pan-European Desk — Lyon & Brussels)',
+    title: 'Euronews',
     category: 'NEWS',
     categoryLabel: 'Pan-European Affairs',
     location: 'Lyon · Brussels, Europe',
@@ -1226,7 +1226,7 @@ export const PRELOADED_IPTV_CHANNELS: BroadcastItem[] = [
   {
     id: 'ch-aljazeera-global',
     channelNumber: 306,
-    title: 'Al Jazeera English HD (Global South & World Desk)',
+    title: 'Al Jazeera',
     category: 'LIVE_NEWS',
     categoryLabel: 'Global Investigative News',
     location: 'Doha · London · Washington',
@@ -1266,7 +1266,7 @@ export const PRELOADED_IPTV_CHANNELS: BroadcastItem[] = [
   {
     id: 'ch-trt-nhk-global',
     channelNumber: 307,
-    title: 'TRT World HD (Humanitarian & Diplomatic News)',
+    title: 'TRT World',
     category: 'LIVE_NEWS',
     categoryLabel: 'Humanitarian & Global News',
     location: 'Istanbul · London',
@@ -1312,7 +1312,7 @@ export const PRELOADED_IPTV_CHANNELS: BroadcastItem[] = [
     id: 'ch-dw-documentary',
     youtubeChannelId: 'UCW39zufHfsuGgpLviKh297Q',
     channelNumber: 401,
-    title: 'DW Documentary (Mankind, Human Rights & Society)',
+    title: 'DW Documentary',
     category: 'DOCUMENTARY',
     categoryLabel: 'Humanitarian Documentary',
     location: 'Berlin · Global Field Teams',
@@ -1354,7 +1354,7 @@ export const PRELOADED_IPTV_CHANNELS: BroadcastItem[] = [
     id: 'ch-frontline-pbs',
     youtubeChannelId: 'UC3ScyryU9Oy9Wse3a8OAmYQ',
     channelNumber: 402,
-    title: 'FRONTLINE PBS (Investigative & Humanitarian Films)',
+    title: 'FRONTLINE PBS',
     category: 'DOCUMENTARY',
     categoryLabel: 'Investigative Documentary',
     location: 'Boston, United States',
@@ -1396,7 +1396,7 @@ export const PRELOADED_IPTV_CHANNELS: BroadcastItem[] = [
     id: 'ch-un-humanitarian',
     youtubeChannelId: 'UC5O114-PQNYkurlTg6hekZw',
     channelNumber: 403,
-    title: 'United Nations & Global Humanitarian Channel',
+    title: 'UN Web TV',
     category: 'PUBLIC_SERVICE',
     categoryLabel: 'UN Humanitarian & Peacekeeping',
     location: 'New York · Geneva',
@@ -1439,7 +1439,7 @@ export const PRELOADED_IPTV_CHANNELS: BroadcastItem[] = [
     id: 'ch-hrw-dispatch',
     youtubeChannelId: 'UCoS-mm5bC5eY07AaKntKzgw',
     channelNumber: 404,
-    title: 'Human Rights & Dignity Documentary Desk',
+    title: 'Human Rights Desk',
     category: 'DOCUMENTARY',
     categoryLabel: 'Human Rights Field Reports',
     location: 'Global Field Correspondents',
@@ -1480,7 +1480,7 @@ export const PRELOADED_IPTV_CHANNELS: BroadcastItem[] = [
   {
     id: 'ch-bbc-earth-doc',
     channelNumber: 405,
-    title: 'BBC Earth Documentary (Biosphere & Climate Resilience)',
+    title: 'BBC Earth',
     category: 'DOCUMENTARY',
     categoryLabel: 'Planet & Mankind Ecology',
     location: 'Bristol · Global Expeditions',
@@ -1522,7 +1522,7 @@ export const PRELOADED_IPTV_CHANNELS: BroadcastItem[] = [
   {
     id: 'ch-nasa-earth-science',
     channelNumber: 406,
-    title: 'NASA Earth & Mankind Science Observatory (24/7 HLS)',
+    title: 'NASA TV',
     category: 'SCIENCE',
     categoryLabel: 'Earth Climate & Space Science',
     location: 'Washington D.C., United States',
@@ -1560,3 +1560,52 @@ export const PRELOADED_IPTV_CHANNELS: BroadcastItem[] = [
     epgSchedule: generateEditorialEpg('ch-nasa-earth-science', 'NASA Science', 'SCIENCE', 'Earth observation & science'),
   },
 ];
+
+const CHANNEL_OFFICIAL_LOGO_DOMAINS: Record<string, string> = {
+  'ch-abc-news-live-us': 'abcnews.go.com',
+  'ch-somoy-tv': 'somoynews.tv',
+  'ch-jamuna-tv': 'jamuna.tv',
+  'ch-ekattor-tv': 'ekattor.tv',
+  'ch-independent-tv': 'independent24.com',
+  'ch-channel-24': 'channel24bd.tv',
+  'ch-dbc-news': 'dbcnews.tv',
+  'ch-atn-news': 'atnnewstv.com',
+  'ch-news24-bd': 'news24bd.tv',
+  'ch-bbc-bangla': 'bbc.com',
+  'ch-newsmax-2-us-live': 'newsmaxtv.com',
+  'ch-channel-s-uk': 'channels.uk.com',
+  'ch-deshebideshe-na': 'deshebideshe.com',
+  'ch-btv-public': 'btv.gov.bd',
+  'ch-abc-news-us': 'abcnews.go.com',
+  'ch-cbs-news-us': 'cbsnews.com',
+  'ch-pbs-newshour': 'pbs.org',
+  'ch-nbc-news-us': 'nbcnews.com',
+  'ch-bloomberg-us': 'bloomberg.com',
+  'ch-voa-scripps': 'voanews.com',
+  'ch-yahoo-finance-us': 'finance.yahoo.com',
+  'ch-bbc-news-uk': 'bbc.com',
+  'ch-sky-news-uk': 'news.sky.com',
+  'ch-dw-news-eu': 'dw.com',
+  'ch-france24-eu': 'france24.com',
+  'ch-euronews-eu': 'euronews.com',
+  'ch-aljazeera-global': 'aljazeera.com',
+  'ch-trt-nhk-global': 'trtworld.com',
+  'ch-dw-documentary': 'dw.com',
+  'ch-frontline-pbs': 'pbs.org',
+  'ch-un-humanitarian': 'un.org',
+  'ch-hrw-dispatch': 'hrw.org',
+  'ch-bbc-earth-doc': 'bbcearth.com',
+  'ch-nasa-earth-science': 'nasa.gov',
+};
+
+export const PRELOADED_IPTV_CHANNELS: BroadcastItem[] = RAW_PRELOADED_IPTV_CHANNELS.map(
+  (channel) => {
+    if (channel.logoUrl) return channel;
+    const domain = CHANNEL_OFFICIAL_LOGO_DOMAINS[channel.id];
+    if (!domain) return channel;
+    return {
+      ...channel,
+      logoUrl: `https://www.google.com/s2/favicons?domain=${domain}&sz=128`,
+    };
+  }
+);

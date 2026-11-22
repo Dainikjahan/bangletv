@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Layers, Search, Tv, X, Play } from 'lucide-react';
+import { Layers, Search, X, Play } from 'lucide-react';
 import { BroadcastItem } from '../types/broadcast';
+import ChannelLogoAvatar from './ChannelLogoAvatar';
 
 interface EpgGridProps {
   channels: BroadcastItem[];
@@ -135,35 +136,16 @@ export default function EpgGrid({
                 >
                   <div className="flex items-center justify-between pb-3.5 border-b border-[#E5E5EA] mb-3.5 gap-3">
                     <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-9 h-9 rounded-xl bg-[#F5F5F7] border border-[#E5E5EA] flex items-center justify-center shrink-0 overflow-hidden">
-                        {channel.logoUrl ? (
-                          <img
-                            src={channel.logoUrl}
-                            alt=""
-                            referrerPolicy="no-referrer"
-                            className="w-full h-full object-contain p-0.5"
-                          />
-                        ) : (
-                          <Tv size={16} className="text-[#6E6E73]" />
+                      <ChannelLogoAvatar channel={channel} size="md" />
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="font-bold text-sm text-[#1D1D1F] truncate">
+                          {channel.title}
+                        </span>
+                        {isActive && (
+                          <span className="text-[11px] font-semibold text-[#D70015] shrink-0">
+                            · On Screen
+                          </span>
                         )}
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="font-bold text-sm text-[#1D1D1F] truncate">
-                            {channel.title}
-                          </span>
-                          <span className="text-xs font-mono tabular-nums text-[#86868B]">
-                            · CH {channel.channelNumber || '100'}
-                          </span>
-                          {isActive && (
-                            <span className="text-[11px] font-semibold text-[#D70015]">
-                              · On Screen
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-xs text-[#6E6E73] truncate">
-                          {channel.location} · {channel.categoryLabel}
-                        </p>
                       </div>
                     </div>
 
