@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import http from 'node:http';
+import https from 'node:https';
 import net from 'node:net';
 import dns from 'node:dns/promises';
 import express from 'express';
@@ -83,9 +84,9 @@ const GOOGLE_SECURETOKEN_CERTS_URL =
 let cachedCerts: Record<string, string> = {};
 let certsExpiresAtMs = 0;
 
-async function getGooglePublicCerts(): Promise<Record<string, string>> {
+async function getGooglePublicCerts(forceRefresh: boolean = false): Promise<Record<string, string>> {
   const now = Date.now();
-  if (now < certsExpiresAtMs && Object.keys(cachedCerts).length > 0) {
+  if (!forceRefresh && now < certsExpiresAtMs && Object.keys(cachedCerts).length > 0) {
     return cachedCerts;
   }
   const resp = await fetch(GOOGLE_SECURETOKEN_CERTS_URL, {
@@ -135,8 +136,12 @@ async function verifyFirebaseIdToken(
     return null;
   }
 
-  const certs = await getGooglePublicCerts();
-  const certPem = certs[header.kid];
+  let certs = await getGooglePublicCerts(false);
+  let certPem = certs[header.kid];
+  if (!certPem) {
+    certs = await getGooglePublicCerts(true);
+    certPem = certs[header.kid];
+  }
   if (!certPem) return null;
 
   const verifier = crypto.createVerify('RSA-SHA256');
@@ -327,16 +332,24 @@ function isDisallowedIp(rawIp: string): boolean {
       }
       return true;
     }
-    // Unique local (fc00::/7 -> fc.. or fd..), link-local (fe80::/10 -> fe8./fe9./fea./feb.), multicast (ff..)
+    // Unique local (fc00::/7), link-local (fe80::/10), multicast (ff..), Teredo (2001::/32), 6to4 (2002::/16), NAT64 (64:ff9b::/96)
     if (ip.startsWith('fc') || ip.startsWith('fd')) return true;
     if (/^fe[89ab]/i.test(ip)) return true;
     if (ip.startsWith('ff')) return true;
+    if (ip.startsWith('2001:0:') || ip === '2001::' || ip.startsWith('2001:db8:')) return true;
+    if (ip.startsWith('2002:') || ip.startsWith('64:ff9b:')) return true;
     return false;
   }
   return true;
 }
 
-async function validateExternalHttpsUrl(rawUrl: string): Promise<URL> {
+interface ValidatedHttpsTarget {
+  url: URL;
+  pinnedIp: string;
+  family: 4 | 6;
+}
+
+async function validateExternalHttpsUrl(rawUrl: string): Promise<ValidatedHttpsTarget> {
   const parsed = new URL(rawUrl);
   if (parsed.protocol !== 'https:' || parsed.username || parsed.password) {
     throw new Error('Only credential-free HTTPS playlist URLs are permitted.');
@@ -355,11 +368,16 @@ async function validateExternalHttpsUrl(rawUrl: string): Promise<URL> {
   }
 
   const cleanHost = host.replace(/^\[|\]$/g, '');
-  if (net.isIP(cleanHost) !== 0) {
+  const literalVersion = net.isIP(cleanHost);
+  if (literalVersion !== 0) {
     if (isDisallowedIp(cleanHost)) {
       throw new Error('Disallowed private or loopback IP address.');
     }
-    return parsed;
+    return {
+      url: parsed,
+      pinnedIp: cleanHost,
+      family: literalVersion === 6 ? 6 : 4,
+    };
   }
 
   const records = await dns.lookup(cleanHost, { all: true });
@@ -371,68 +389,120 @@ async function validateExternalHttpsUrl(rawUrl: string): Promise<URL> {
       throw new Error('Target host resolves to a restricted network address.');
     }
   }
-  return parsed;
+  const preferred = records.find((r) => r.family === 4) || records[0];
+  return {
+    url: parsed,
+    pinnedIp: preferred.address,
+    family: preferred.family === 6 ? 6 : 4,
+  };
 }
 
 const MAX_M3U_PROXY_BYTES = 2 * 1024 * 1024; // 2 MB cap
 const MAX_REDIRECT_HOPS = 3;
 
+function pinnedHttpsGet(
+  target: ValidatedHttpsTarget
+): Promise<{ status: number; headers: http.IncomingHttpHeaders; bodyText: string }> {
+  return new Promise((resolve, reject) => {
+    const req = https.request(
+      {
+        protocol: 'https:',
+        hostname: target.url.hostname,
+        port: target.url.port ? Number(target.url.port) : 443,
+        path: `${target.url.pathname}${target.url.search}`,
+        method: 'GET',
+        servername: net.isIP(target.url.hostname) ? undefined : target.url.hostname,
+        lookup: (_hostname, _opts, cb) => {
+          cb(null, target.pinnedIp, target.family);
+        },
+        headers: {
+          'User-Agent': 'BengalTV-M3U-Ingest/2.0',
+          Accept: 'application/vnd.apple.mpegurl, audio/mpegurl, text/plain, */*',
+        },
+        timeout: 10000,
+      },
+      (res) => {
+        const status = res.statusCode || 502;
+        if (status >= 300 && status < 400) {
+          res.resume();
+          resolve({ status, headers: res.headers, bodyText: '' });
+          return;
+        }
+
+        const declaredLength = Number(res.headers['content-length'] || '0');
+        if (declaredLength > MAX_M3U_PROXY_BYTES) {
+          res.destroy();
+          reject(new Error('Remote playlist exceeds maximum 2 MB size limit.'));
+          return;
+        }
+
+        const chunks: Buffer[] = [];
+        let totalBytes = 0;
+        let settled = false;
+
+        res.on('data', (chunk: Buffer) => {
+          if (settled) return;
+          totalBytes += chunk.byteLength;
+          if (totalBytes > MAX_M3U_PROXY_BYTES) {
+            settled = true;
+            res.destroy();
+            reject(new Error('Remote playlist exceeds maximum 2 MB size limit.'));
+            return;
+          }
+          chunks.push(chunk);
+        });
+
+        res.on('end', () => {
+          if (settled) return;
+          settled = true;
+          resolve({
+            status,
+            headers: res.headers,
+            bodyText: Buffer.concat(chunks).toString('utf8'),
+          });
+        });
+
+        res.on('error', (err) => {
+          if (!settled) {
+            settled = true;
+            reject(err);
+          }
+        });
+      }
+    );
+
+    req.on('timeout', () => {
+      req.destroy(new Error('Upstream M3U request timed out.'));
+    });
+    req.on('error', reject);
+    req.end();
+  });
+}
+
 async function safeFetchExternalM3u(initialUrl: string): Promise<string> {
-  let currentUrl = await validateExternalHttpsUrl(initialUrl);
+  let currentTarget = await validateExternalHttpsUrl(initialUrl);
 
   for (let hop = 0; hop <= MAX_REDIRECT_HOPS; hop++) {
-    const upstream = await fetch(currentUrl.toString(), {
-      headers: { 'User-Agent': 'BengalTV-M3U-Ingest/2.0' },
-      redirect: 'manual',
-      signal: AbortSignal.timeout(10000),
-    });
+    const upstream = await pinnedHttpsGet(currentTarget);
 
     if (upstream.status >= 300 && upstream.status < 400) {
-      const location = upstream.headers.get('location');
+      const locationHeader = upstream.headers.location;
+      const location = Array.isArray(locationHeader) ? locationHeader[0] : locationHeader;
       if (!location || hop === MAX_REDIRECT_HOPS) {
         throw new Error('Upstream playlist redirect rejected or exceeded maximum hops.');
       }
-      const nextResolved = new URL(location, currentUrl).toString();
-      currentUrl = await validateExternalHttpsUrl(nextResolved);
+      const nextResolved = new URL(location, currentTarget.url).toString();
+      currentTarget = await validateExternalHttpsUrl(nextResolved);
       continue;
     }
 
-    if (!upstream.ok) {
+    if (upstream.status < 200 || upstream.status >= 300) {
       const err = new Error(`Upstream HTTP ${upstream.status}`) as Error & { status?: number };
       err.status = upstream.status;
       throw err;
     }
 
-    const declaredLength = Number(upstream.headers.get('content-length') || '0');
-    if (declaredLength > MAX_M3U_PROXY_BYTES) {
-      throw new Error('Remote playlist exceeds maximum 2 MB size limit.');
-    }
-
-    const reader = upstream.body?.getReader();
-    if (!reader) {
-      const text = await upstream.text();
-      if (Buffer.byteLength(text, 'utf8') > MAX_M3U_PROXY_BYTES) {
-        throw new Error('Remote playlist exceeds maximum 2 MB size limit.');
-      }
-      return text;
-    }
-
-    const chunks: Uint8Array[] = [];
-    let totalBytes = 0;
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (value) {
-        totalBytes += value.byteLength;
-        if (totalBytes > MAX_M3U_PROXY_BYTES) {
-          await reader.cancel().catch(() => {});
-          throw new Error('Remote playlist exceeds maximum 2 MB size limit.');
-        }
-        chunks.push(value);
-      }
-    }
-
-    return Buffer.concat(chunks.map((c) => Buffer.from(c))).toString('utf8');
+    return upstream.bodyText;
   }
 
   throw new Error('Unable to fetch remote M3U playlist.');
@@ -452,6 +522,11 @@ function getGenAIClient(): GoogleGenAI {
 async function startServer() {
   const app = express();
   app.set('trust proxy', 1);
+  app.use((_req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    next();
+  });
   const httpServer = http.createServer(app);
 
   const uploadRateLimit = createRateLimiter({
@@ -494,7 +569,7 @@ async function startServer() {
       type: ['video/mp4', 'video/webm', 'video/quicktime', 'application/octet-stream'],
       limit: '65mb',
     }),
-    (req: Request, res: Response) => {
+    async (req: Request, res: Response) => {
       try {
         const body = req.body as Buffer;
         if (!Buffer.isBuffer(body) || body.length < 64) {
@@ -518,7 +593,7 @@ async function startServer() {
           return;
         }
 
-        fs.writeFileSync(fullPath, body);
+        await fs.promises.writeFile(fullPath, body);
 
         res.status(201).json({
           videoUrl: `/uploads/${safeFileName}`,
@@ -591,7 +666,7 @@ Field Notes / Transcript Excerpt: "${String(transcriptNotes).trim().slice(0, 200
 Video Source: "${String(sourceUrl).trim().slice(0, 600)}"`;
 
         const response = await ai.models.generateContent({
-          model: 'gemini-3.8-flash',
+          model: 'gemini-4-hydrogen',
           contents: prompt,
           config: {
             systemInstruction,

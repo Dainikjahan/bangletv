@@ -69,6 +69,15 @@ export function mapGroupToCategory(groupTitle?: string, channelName?: string): C
     return 'COMMUNITY';
   }
   if (
+    combined.includes('CLASSIC') ||
+    combined.includes('HERITAGE') ||
+    combined.includes('ARCHIV') ||
+    combined.includes('CULTURE') ||
+    combined.includes('VINTAGE')
+  ) {
+    return 'CULTURE';
+  }
+  if (
     combined.includes('MOVIE') ||
     combined.includes('CINEMA') ||
     combined.includes('DRAMA') ||
@@ -300,7 +309,17 @@ export function parseM3uContent(
         channelNumber: 500 + channels.length + 1,
         title: pendingHeader.name,
         category,
-        categoryLabel: `${meta.region} · ${category === 'DOCUMENTARY' ? 'Documentary' : 'Journalistic News'}`,
+        categoryLabel: `${meta.region} · ${
+          category === 'DOCUMENTARY'
+            ? 'Documentary'
+            : category === 'SPORTS'
+            ? 'Sports'
+            : category === 'CHILDREN' || category === 'CARTOONS'
+            ? 'Kids & Animation'
+            : category === 'CULTURE'
+            ? 'Classic & Heritage'
+            : 'Journalistic News'
+        }`,
         location: meta.country,
         duration: 3600,
         videoUrl: cleanStreamUrl,

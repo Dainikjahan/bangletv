@@ -654,6 +654,8 @@ export default function UniversalVideoPlayer({
     }
   };
 
+  const playerOrigin = typeof window !== 'undefined' ? encodeURIComponent(window.location.origin) : '';
+
   return (
     <div
       className="relative w-full h-full bg-[#0A0A0C] flex items-center justify-center overflow-hidden select-none cursor-pointer"
@@ -667,7 +669,7 @@ export default function UniversalVideoPlayer({
         <iframe
           ref={iframeRef}
           key={`ytlive-${channel.id}-${currentCandidate.url}-${refreshKey}`}
-          src={`https://www.youtube.com/embed/live_stream?channel=${currentCandidate.url}&autoplay=1&mute=${isMuted ? 1 : 0}&enablejsapi=1&playsinline=1&rel=0&modestbranding=1`}
+          src={`https://www.youtube.com/embed/live_stream?channel=${currentCandidate.url}&autoplay=1&mute=${isMuted ? 1 : 0}&enablejsapi=1&playsinline=1&rel=0&modestbranding=1${playerOrigin ? `&origin=${playerOrigin}` : ''}`}
           title={channel.title}
           className="w-full h-full border-0 pointer-events-auto"
           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
@@ -682,7 +684,7 @@ export default function UniversalVideoPlayer({
         <iframe
           ref={iframeRef}
           key={`yt-${channel.id}-${currentCandidate.url}-${refreshKey}`}
-          src={`https://www.youtube.com/embed/${currentCandidate.url}?autoplay=1&mute=${isMuted ? 1 : 0}&enablejsapi=1&playsinline=1&rel=0&loop=1&playlist=${currentCandidate.url}&modestbranding=1`}
+          src={`https://www.youtube.com/embed/${currentCandidate.url}?autoplay=1&mute=${isMuted ? 1 : 0}&enablejsapi=1&playsinline=1&rel=0&loop=1&playlist=${currentCandidate.url}&modestbranding=1${playerOrigin ? `&origin=${playerOrigin}` : ''}`}
           title={channel.title}
           className="w-full h-full border-0 pointer-events-auto"
           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
@@ -718,22 +720,22 @@ export default function UniversalVideoPlayer({
 
       {/* 5. Sync Toast */}
       {syncFeedback && (
-        <div className="absolute top-14 left-1/2 -translate-x-1/2 z-50 bg-white/95 border border-[#E5E5EA] text-[#1D1D1F] px-4 py-2 rounded-xl text-xs font-semibold shadow-lg flex items-center gap-2 pointer-events-none">
-          <CheckCircle2 size={14} className="text-[#1F7A3F]" />
+        <div className="absolute top-14 left-1/2 -translate-x-1/2 z-50 bg-black/80 backdrop-blur-md border border-white/15 text-white px-4 py-2 rounded-full text-xs font-semibold shadow-xl flex items-center gap-2 pointer-events-none">
+          <CheckCircle2 size={14} className="text-[#30D158]" />
           <span>{syncFeedback}</span>
         </div>
       )}
 
       {/* 7. Double Tap Feedback */}
       {doubleTapFeedback === 'left' && (
-        <div className="absolute left-8 top-1/2 -translate-y-1/2 z-40 bg-white/90 text-[#1D1D1F] px-3.5 py-2 rounded-xl flex items-center gap-2 shadow-md pointer-events-none">
-          <RotateCcw size={18} />
+        <div className="absolute left-8 top-1/2 -translate-y-1/2 z-40 bg-black/75 backdrop-blur-md border border-white/15 text-white px-4 py-2 rounded-full flex items-center gap-2 shadow-lg pointer-events-none">
+          <RotateCcw size={16} />
           <span className="font-bold font-mono text-xs tabular-nums">-10s</span>
         </div>
       )}
       {doubleTapFeedback === 'right' && (
-        <div className="absolute right-8 top-1/2 -translate-y-1/2 z-40 bg-white/90 text-[#1D1D1F] px-3.5 py-2 rounded-xl flex items-center gap-2 shadow-md pointer-events-none">
-          <RotateCw size={18} />
+        <div className="absolute right-8 top-1/2 -translate-y-1/2 z-40 bg-black/75 backdrop-blur-md border border-white/15 text-white px-4 py-2 rounded-full flex items-center gap-2 shadow-lg pointer-events-none">
+          <RotateCw size={16} />
           <span className="font-bold font-mono text-xs tabular-nums">+10s</span>
         </div>
       )}
@@ -756,13 +758,13 @@ export default function UniversalVideoPlayer({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-2 flex-wrap">
-          <div className="flex items-center gap-1.5 px-2.5 py-1 bg-white/92 backdrop-blur-md border border-black/10 rounded-lg shadow-sm">
-            <span className="w-2 h-2 rounded-full bg-[#D70015] animate-live-pulse" />
-            <span className="text-[11px] font-bold tracking-wide text-[#1D1D1F]">
+          <div className="flex items-center gap-1.5 px-3 py-1 bg-black/65 backdrop-blur-md border border-white/15 rounded-full shadow-lg">
+            <span className="w-2 h-2 rounded-full bg-[#FF453A] animate-live-pulse" />
+            <span className="text-[11px] font-bold tracking-wide text-white">
               {channel.isLive === false ? 'VERIFIED' : 'LIVE'}
             </span>
-            <span className="text-[#86868B]">·</span>
-            <span className="text-[11px] text-[#6E6E73] font-mono tabular-nums font-semibold">
+            <span className="text-white/40">·</span>
+            <span className="text-[11px] text-white/80 font-mono tabular-nums font-semibold">
               CH {channel.channelNumber || '100'}
             </span>
           </div>
@@ -772,14 +774,14 @@ export default function UniversalVideoPlayer({
               <button
                 type="button"
                 onClick={() => setShowSourceMenu(!showSourceMenu)}
-                className="px-2.5 py-1 bg-white/92 hover:bg-white backdrop-blur-md border border-black/10 rounded-lg text-[11px] font-medium text-[#1D1D1F] flex items-center gap-1.5 cursor-pointer shadow-sm whitespace-nowrap"
+                className="px-3 py-1 bg-black/65 hover:bg-black/85 backdrop-blur-md border border-white/15 rounded-full text-[11px] font-medium text-white flex items-center gap-1.5 cursor-pointer shadow-lg whitespace-nowrap transition-colors"
               >
-                <Server size={12} className="text-[#0066CC] shrink-0" />
+                <Server size={12} className="text-[#3390EC] shrink-0" />
                 <span className="truncate max-w-[160px]">{currentCandidate.label}</span>
               </button>
 
               {showSourceMenu && (
-                <div className="absolute left-0 top-full mt-1.5 w-64 bg-white/98 border border-[#E5E5EA] rounded-xl shadow-xl p-1.5 z-50 text-xs backdrop-blur-xl">
+                <div className="absolute left-0 top-full mt-1.5 w-64 bg-[#141418]/95 border border-white/15 rounded-2xl shadow-2xl p-1.5 z-50 text-xs backdrop-blur-xl">
                   {streamCandidates.map((src, idx) => (
                     <button
                       key={`cand-${idx}`}
@@ -789,10 +791,10 @@ export default function UniversalVideoPlayer({
                         setShowSourceMenu(false);
                         setIsLoading(true);
                       }}
-                      className={`w-full text-left px-2.5 py-2 rounded-lg flex items-center justify-between text-xs transition-colors cursor-pointer ${
+                      className={`w-full text-left px-3 py-2 rounded-xl flex items-center justify-between text-xs transition-colors cursor-pointer ${
                         sourceIndex === idx
-                          ? 'bg-[#0066CC]/10 text-[#0066CC] font-semibold'
-                          : 'text-[#1D1D1F] hover:bg-[#F5F5F7]'
+                          ? 'bg-[#0066CC]/25 text-[#3898FF] font-semibold'
+                          : 'text-white/90 hover:bg-white/10'
                       }`}
                     >
                       <div className="flex items-center gap-2 truncate">
@@ -800,18 +802,18 @@ export default function UniversalVideoPlayer({
                           size={12}
                           className={
                             sourceIndex === idx
-                              ? 'text-[#0066CC]'
+                              ? 'text-[#3898FF]'
                               : failedIndices.includes(idx)
-                              ? 'text-[#D70015]'
-                              : 'text-[#6E6E73]'
+                              ? 'text-[#FF453A]'
+                              : 'text-white/60'
                           }
                         />
                         <span className="truncate">{src.label}</span>
                       </div>
                       {sourceIndex === idx ? (
-                        <CheckCircle2 size={13} className="text-[#0066CC] shrink-0" />
+                        <CheckCircle2 size={13} className="text-[#3898FF] shrink-0" />
                       ) : failedIndices.includes(idx) ? (
-                        <span className="text-[10px] font-medium text-[#D70015] shrink-0">
+                        <span className="text-[10px] font-medium text-[#FF453A] shrink-0">
                           Offline
                         </span>
                       ) : null}
@@ -825,12 +827,12 @@ export default function UniversalVideoPlayer({
           <button
             type="button"
             onClick={handleRealtimeRefresh}
-            className="px-2.5 py-1 bg-white/92 hover:bg-white text-[#1D1D1F] rounded-lg border border-black/10 text-[11px] font-medium flex items-center gap-1 cursor-pointer shadow-sm whitespace-nowrap"
+            className="px-3 py-1 bg-black/65 hover:bg-black/85 text-white rounded-full border border-white/15 backdrop-blur-md text-[11px] font-medium flex items-center gap-1.5 cursor-pointer shadow-lg whitespace-nowrap transition-colors"
             title="Sync Live Edge"
           >
             <RefreshCw
               size={11}
-              className={isLoading ? 'animate-spin text-[#0066CC]' : 'text-[#1F7A3F]'}
+              className={isLoading ? 'animate-spin text-[#3898FF]' : 'text-[#30D158]'}
             />
             <span className="hidden sm:inline">Sync</span>
           </button>
@@ -842,7 +844,7 @@ export default function UniversalVideoPlayer({
               href={getExternalLink()}
               target="_blank"
               rel="noopener noreferrer"
-              className="p-1.5 bg-white/92 hover:bg-white text-[#1D1D1F] rounded-lg border border-black/10 cursor-pointer shadow-sm hidden sm:flex items-center"
+              className="p-2 bg-black/65 hover:bg-black/85 text-white rounded-full border border-white/15 backdrop-blur-md cursor-pointer shadow-lg hidden sm:flex items-center transition-colors"
               title="Open Source Stream"
             >
               <ExternalLink size={13} />
@@ -852,13 +854,13 @@ export default function UniversalVideoPlayer({
           <button
             type="button"
             onClick={onToggleMute}
-            className="p-1.5 bg-white/92 hover:bg-white text-[#1D1D1F] rounded-lg border border-black/10 cursor-pointer shadow-sm"
+            className="p-2 bg-black/65 hover:bg-black/85 text-white rounded-full border border-white/15 backdrop-blur-md cursor-pointer shadow-lg transition-colors"
             title={isMuted ? 'Unmute Audio' : 'Mute Audio'}
           >
             {isMuted ? (
-              <VolumeX size={15} className="text-[#D70015]" />
+              <VolumeX size={15} className="text-[#FF453A]" />
             ) : (
-              <Volume2 size={15} className="text-[#1F7A3F]" />
+              <Volume2 size={15} className="text-[#30D158]" />
             )}
           </button>
 
@@ -868,10 +870,10 @@ export default function UniversalVideoPlayer({
               <button
                 type="button"
                 onClick={handleTogglePip}
-                className={`p-1.5 rounded-lg border border-black/10 cursor-pointer shadow-sm ${
+                className={`p-2 rounded-full border border-white/15 backdrop-blur-md cursor-pointer shadow-lg transition-colors ${
                   isPipActive
                     ? 'bg-[#0066CC] text-white'
-                    : 'bg-white/92 hover:bg-white text-[#1D1D1F]'
+                    : 'bg-black/65 hover:bg-black/85 text-white'
                 }`}
                 title={isPipActive ? 'Exit Picture-in-Picture' : 'Picture-in-Picture'}
               >
@@ -882,7 +884,7 @@ export default function UniversalVideoPlayer({
           <button
             type="button"
             onClick={onFullscreenToggle}
-            className="p-1.5 bg-white/92 hover:bg-white text-[#1D1D1F] rounded-lg border border-black/10 cursor-pointer shadow-sm"
+            className="p-2 bg-black/65 hover:bg-black/85 text-white rounded-full border border-white/15 backdrop-blur-md cursor-pointer shadow-lg transition-colors"
             title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
           >
             {isFullscreen ? <Minimize size={15} /> : <Maximize size={15} />}

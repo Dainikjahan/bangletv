@@ -106,10 +106,37 @@ const CURATED_PACKS: CuratedPack[] = [
     recommendedLimit: 800,
   },
   {
+    id: 'pack-iptv-org-sports',
+    title: 'Global Free Sports Networks (categories/sports.m3u)',
+    regionTag: 'Worldwide Sports',
+    desc: 'Free-to-air motorsport, football, athletics, and action sports broadcasts from open public sources.',
+    remoteUrl: 'https://iptv-org.github.io/iptv/categories/sports.m3u',
+    sourceHint: 'sports',
+    recommendedLimit: 800,
+  },
+  {
+    id: 'pack-iptv-org-kids',
+    title: 'Kids & Educational Cartoons (categories/kids.m3u)',
+    regionTag: 'Family & Animation',
+    desc: 'Public-service children networks and animated family broadcasts.',
+    remoteUrl: 'https://iptv-org.github.io/iptv/categories/kids.m3u',
+    sourceHint: 'kids',
+    recommendedLimit: 600,
+  },
+  {
+    id: 'pack-iptv-org-classic',
+    title: 'Classic Cinema & Heritage Archives (categories/classic.m3u)',
+    regionTag: 'Vintage & Heritage',
+    desc: 'Golden-age public domain cinema, archival television, and classical cultural arts streams.',
+    remoteUrl: 'https://iptv-org.github.io/iptv/categories/classic.m3u',
+    sourceHint: 'classic',
+    recommendedLimit: 600,
+  },
+  {
     id: 'pack-free-tv-master',
     title: 'Free-TV International Master Playlist (playlist.m3u8)',
     regionTag: 'Americas · Europe · Asia',
-    desc: 'Curated Free-TV open-source playlist automatically filtered to news and documentary mandates.',
+    desc: 'Curated Free-TV open-source playlist automatically filtered to your active editorial selection.',
     remoteUrl: 'https://raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8',
     sourceHint: 'global',
     recommendedLimit: 1500,
@@ -421,7 +448,7 @@ export default function M3uXmltvManager({
                   type="button"
                   onClick={handleFetchUrl}
                   disabled={isLoading || !playlistUrl.trim()}
-                  className="px-5 py-2 bg-[#0066CC] hover:bg-[#0055B3] text-white font-semibold rounded-xl text-xs transition-colors disabled:opacity-50 cursor-pointer flex items-center gap-1.5 shrink-0 whitespace-nowrap"
+                  className="px-5 py-2 bg-[#0066CC] hover:bg-[#0055B3] text-white font-semibold rounded-full text-xs transition-colors disabled:opacity-50 cursor-pointer flex items-center gap-1.5 shrink-0 whitespace-nowrap"
                 >
                   <RefreshCw size={13} className={isLoading ? 'animate-spin' : ''} />
                   <span>Fetch M3U</span>
@@ -436,12 +463,15 @@ export default function M3uXmltvManager({
                   { label: 'UK (gb.m3u)', url: 'https://iptv-org.github.io/iptv/countries/gb.m3u' },
                   { label: 'News (news.m3u)', url: 'https://iptv-org.github.io/iptv/categories/news.m3u' },
                   { label: 'Documentary (documentary.m3u)', url: 'https://iptv-org.github.io/iptv/categories/documentary.m3u' },
+                  { label: 'Sports (sports.m3u)', url: 'https://iptv-org.github.io/iptv/categories/sports.m3u' },
+                  { label: 'Kids (kids.m3u)', url: 'https://iptv-org.github.io/iptv/categories/kids.m3u' },
+                  { label: 'Classic (classic.m3u)', url: 'https://iptv-org.github.io/iptv/categories/classic.m3u' },
                 ].map((item, idx) => (
                   <button
                     key={idx}
                     type="button"
                     onClick={() => setPlaylistUrl(item.url)}
-                    className="px-2.5 py-1 rounded-lg bg-[#F5F5F7] hover:bg-[#E5E5EA] text-[#1D1D1F] cursor-pointer"
+                    className="px-3 py-1 rounded-full bg-[#F5F5F7] hover:bg-[#E5E5EA] text-[#1D1D1F] cursor-pointer"
                   >
                     {item.label}
                   </button>
@@ -603,7 +633,7 @@ export default function M3uXmltvManager({
                     onImportChannels(parsedChannels, true);
                     onClose();
                   }}
-                  className="flex-1 sm:flex-none px-4 py-2 bg-[#F5F5F7] hover:bg-[#E5E5EA] border border-[#D2D2D7] text-[#1D1D1F] font-semibold rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  className="flex-1 sm:flex-none px-4 py-2 bg-[#F5F5F7] hover:bg-[#E5E5EA] border border-[#D2D2D7] text-[#1D1D1F] font-semibold rounded-full text-xs flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
                 >
                   <Replace size={14} />
                   <span>Replace Lineup</span>
@@ -615,7 +645,7 @@ export default function M3uXmltvManager({
                     onImportChannels(parsedChannels, false);
                     onClose();
                   }}
-                  className="flex-1 sm:flex-none px-5 py-2 bg-[#0066CC] hover:bg-[#0055B3] text-white font-semibold rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  className="flex-1 sm:flex-none px-5 py-2 bg-[#0066CC] hover:bg-[#0055B3] text-white font-semibold rounded-full text-xs flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
                 >
                   <Plus size={15} />
                   <span>Append to Channels</span>

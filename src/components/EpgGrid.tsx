@@ -13,8 +13,11 @@ interface EpgGridProps {
 const EPG_FILTER_TABS = [
   { id: 'ALL', label: 'All Broadcasts' },
   { id: 'LIVE_NEWS', label: 'Live News Desks' },
-  { id: 'DOCUMENTARY', label: 'Humanitarian & Mankind Docs' },
-  { id: 'SCIENCE', label: 'Science, Climate & Space' },
+  { id: 'DOCUMENTARY', label: 'Discovery, History & Docs' },
+  { id: 'SCIENCE', label: 'Science, Nature & Space' },
+  { id: 'SPORTS', label: 'Sports' },
+  { id: 'KIDS', label: 'Cartoons & Kids' },
+  { id: 'CLASSIC', label: 'Classic & Heritage' },
   { id: 'PUBLIC_SERVICE', label: 'Public Service & Civic' },
   { id: 'COMMUNITY', label: 'Diaspora & Community' },
 ];
@@ -36,6 +39,10 @@ export default function EpgGrid({
       matchesCategory = c.category === 'NEWS' || c.category === 'LIVE_NEWS';
     } else if (selectedCategory === 'DOCUMENTARY') {
       matchesCategory = c.category === 'DOCUMENTARY' || c.category === 'EDUCATION';
+    } else if (selectedCategory === 'KIDS') {
+      matchesCategory = c.category === 'CARTOONS' || c.category === 'CHILDREN';
+    } else if (selectedCategory === 'CLASSIC') {
+      matchesCategory = c.category === 'CULTURE';
     } else {
       matchesCategory = c.category === selectedCategory;
     }
@@ -54,12 +61,12 @@ export default function EpgGrid({
       aria-labelledby="epg-title"
       className="fixed inset-0 z-50 bg-black/35 backdrop-blur-md flex flex-col p-3 sm:p-8"
     >
-      <div className="max-w-7xl w-full mx-auto flex-1 flex flex-col bg-white border border-[#E5E5EA] rounded-2xl overflow-hidden shadow-2xl text-[#1D1D1F]">
+      <div className="max-w-7xl w-full mx-auto flex-1 flex flex-col bg-white border border-[#E5E5EA] rounded-3xl overflow-hidden shadow-2xl text-[#1D1D1F]">
         {/* Header */}
         <div className="p-4 sm:p-6 border-b border-[#E5E5EA] flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-[#F5F5F7] border border-[#E5E5EA] flex items-center justify-center text-[#0066CC]">
-              <Layers size={20} />
+            <div className="w-10 h-10 rounded-full bg-[#F5F5F7] border border-[#E5E5EA] flex items-center justify-center text-[#0066CC]">
+              <Layers size={18} />
             </div>
             <div>
               <h2 id="epg-title" className="text-lg sm:text-xl font-bold text-[#1D1D1F]">
@@ -74,7 +81,7 @@ export default function EpgGrid({
           <button
             type="button"
             onClick={onClose}
-            className="p-2 text-[#6E6E73] hover:text-[#1D1D1F] rounded-xl hover:bg-[#F5F5F7] transition-colors cursor-pointer"
+            className="p-2 text-[#6E6E73] hover:text-[#1D1D1F] rounded-full hover:bg-[#F5F5F7] transition-colors cursor-pointer"
           >
             <X size={20} />
           </button>
@@ -82,13 +89,13 @@ export default function EpgGrid({
 
         {/* Filter Bar */}
         <div className="px-4 sm:px-6 py-3.5 border-b border-[#E5E5EA] bg-[#F5F5F7] flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div className="flex items-center gap-1 overflow-x-auto no-scrollbar bg-[#EFEFF4] p-1 rounded-xl text-xs">
+          <div className="flex items-center gap-1 overflow-x-auto no-scrollbar bg-[#EFEFF4] p-1 rounded-full text-xs">
             {EPG_FILTER_TABS.map((cat) => (
               <button
                 key={cat.id}
                 type="button"
                 onClick={() => setSelectedCategory(cat.id)}
-                className={`px-3 py-1.5 rounded-lg whitespace-nowrap text-xs font-semibold transition-all cursor-pointer shrink-0 ${
+                className={`px-3.5 py-1.5 rounded-full whitespace-nowrap text-xs font-semibold transition-all cursor-pointer shrink-0 ${
                   selectedCategory === cat.id
                     ? 'bg-white text-[#1D1D1F] shadow-2xs'
                     : 'text-[#6E6E73] hover:text-[#1D1D1F]'
@@ -102,14 +109,14 @@ export default function EpgGrid({
           <div className="relative w-full lg:w-64 shrink-0">
             <Search
               size={14}
-              className="absolute left-3 top-1/2 -translate-y-1/2 text-[#86868B]"
+              className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#86868B]"
             />
             <input
               type="text"
               placeholder="Search channel or country..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full bg-white border border-[#E5E5EA] rounded-xl pl-9 pr-3 py-1.5 text-xs text-[#1D1D1F] placeholder-[#86868B] focus:outline-none focus:border-[#0066CC]"
+              className="w-full bg-white border border-[#E5E5EA] rounded-full pl-9 pr-4 py-1.5 text-xs text-[#1D1D1F] placeholder-[#86868B] focus:outline-none focus:border-[#0066CC]"
             />
           </div>
         </div>
@@ -155,7 +162,7 @@ export default function EpgGrid({
                         onSelectChannel(channel);
                         onClose();
                       }}
-                      className="px-3.5 py-2 bg-[#0066CC] hover:bg-[#0055B3] text-white text-xs font-semibold rounded-xl flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                      className="px-4 py-2 bg-[#0066CC] hover:bg-[#0055B3] text-white text-xs font-semibold rounded-full flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
                     >
                       <Play size={12} className="fill-white" />
                       <span>Tune In</span>

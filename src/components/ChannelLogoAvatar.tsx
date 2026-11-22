@@ -43,6 +43,23 @@ const CHANNEL_BRAND_PRESETS: Record<string, { code: string; bg: string; fg: stri
   'ch-un-humanitarian': { code: 'UN', bg: '#0284C7', fg: '#FFFFFF' },
   'ch-hrw-dispatch': { code: 'HRW', bg: '#1E293B', fg: '#FFFFFF' },
   'ch-nasa-earth-science': { code: 'NASA', bg: '#0B3D91', fg: '#FFFFFF' },
+  'ch-discovery-global': { code: 'DISC', bg: '#0369A1', fg: '#FFFFFF' },
+  'ch-national-geographic': { code: 'NATGEO', bg: '#CA8A04', fg: '#111827' },
+  'ch-smithsonian-selects': { code: 'SMTH', bg: '#0F766E', fg: '#FFFFFF' },
+  'ch-wildearth-doc': { code: 'WILD', bg: '#15803D', fg: '#FFFFFF' },
+  'ch-history-channel': { code: 'HIST', bg: '#991B1B', fg: '#FBBF24' },
+  'ch-history-hit': { code: 'HHIT', bg: '#78350F', fg: '#FFFFFF' },
+  'ch-autentic-history': { code: 'AUTH', bg: '#334155', fg: '#FFFFFF' },
+  'ch-red-bull-tv': { code: 'RBTV', bg: '#1D4ED8', fg: '#FFFFFF' },
+  'ch-fifa-plus': { code: 'FIFA+', bg: '#0F172A', fg: '#FFFFFF' },
+  'ch-olympic-channel': { code: 'OLY', bg: '#0284C7', fg: '#FFFFFF' },
+  'ch-cbs-sports-golazo': { code: 'GOLAZO', bg: '#1E3A8A', fg: '#FFFFFF' },
+  'ch-bein-sports-xtra': { code: 'beIN', bg: '#5B21B6', fg: '#FFFFFF' },
+  'ch-cartoon-network': { code: 'CN', bg: '#111827', fg: '#FFFFFF' },
+  'ch-pbs-kids': { code: 'PBSK', bg: '#65A30D', fg: '#FFFFFF' },
+  'ch-classic-arts': { code: 'ARTS', bg: '#4338CA', fg: '#FFFFFF' },
+  'ch-the-archive-classics': { code: 'ARCH', bg: '#3F3F46', fg: '#FFFFFF' },
+  'ch-tvs-classic-movies': { code: 'CLASS', bg: '#7C2D12', fg: '#FFFFFF' },
 };
 
 const FALLBACK_PALETTE = [
@@ -101,20 +118,27 @@ export default function ChannelLogoAvatar({
     size === 'sm'
       ? 'w-7 h-7 rounded-full text-[9px]'
       : size === 'lg'
-      ? 'w-10 h-10 rounded-full text-xs'
+      ? 'w-11 h-11 rounded-full text-xs'
       : 'w-8 h-8 rounded-full text-[10px]';
 
   const isBengalEmblem =
     channel.id === 'ch-bengal-tv-flagship' ||
-    Boolean(channel.logoUrl?.includes('bengal_tv_round_emblem'));
+    Boolean(channel.logoUrl?.includes('bengal_tv_seamless_badge')) ||
+    Boolean(channel.logoUrl?.includes('bengal_tv_badge_fullbleed')) ||
+    Boolean(channel.logoUrl?.includes('bengal_tv_round_emblem')) ||
+    Boolean(channel.logoUrl?.includes('bengal-tv-logo.jpg'));
+
+  const isWhiteMonochromeLogo = Boolean(channel.logoUrl?.includes('autentichistory_white'));
 
   if (channel.logoUrl && !failed) {
     return (
       <div
         className={`${sizeClass} ${
           isBengalEmblem
-            ? 'bg-[#0A0A0C] border border-white/15'
-            : 'bg-white border border-white/15'
+            ? 'bg-transparent ring-1 ring-white/25 shadow-xs'
+            : isWhiteMonochromeLogo
+            ? 'bg-[#1E293B] ring-1 ring-white/25 shadow-xs'
+            : 'bg-white/95 ring-1 ring-white/15 shadow-xs'
         } flex items-center justify-center overflow-hidden shrink-0 ${className}`}
       >
         <img
@@ -135,7 +159,7 @@ export default function ChannelLogoAvatar({
           }}
           className={
             isBengalEmblem
-              ? 'w-full h-full object-cover scale-[1.08]'
+              ? 'w-full h-full object-cover scale-[1.04]'
               : 'w-full h-full object-contain p-1'
           }
         />

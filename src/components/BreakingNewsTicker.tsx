@@ -173,164 +173,164 @@ export default function BreakingNewsTicker() {
   return (
     <section
       aria-label="Breaking News Ticker"
-      className="w-full bg-[#0D0D10] border-y border-[#202024] text-[#F5F5F7] select-none"
+      className="w-full bg-[#09090C] border-b border-[#1A1A20] text-[#F5F5F7] select-none py-2 px-4 sm:px-8"
     >
-      <div className="flex items-stretch min-h-[40px] text-xs overflow-hidden">
-        {/* Left Live Breaking Label */}
-        <div className="bg-[#D70015] text-white px-3.5 sm:px-4 flex items-center gap-2 shrink-0 font-semibold tracking-tight">
-          <span
-            className="w-2 h-2 rounded-full bg-white animate-live-pulse shrink-0"
-            aria-hidden="true"
-          />
-          <span className="whitespace-nowrap text-[11px] sm:text-xs font-bold">
-            BREAKING
-          </span>
-          <span className="hidden md:inline text-white/75">·</span>
-          <span className="hidden md:inline text-[10px] font-mono text-white/95 whitespace-nowrap">
-            {usingLiveFeed ? 'LIVE WIRE' : 'NEWS DESK'}
-          </span>
-        </div>
-
-        {/* Center Scrolling Track */}
-        <div className="relative flex-1 overflow-hidden flex items-center bg-[#0D0D10]">
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-y-0 left-0 w-6 bg-gradient-to-r from-[#0D0D10] to-transparent z-10"
-          />
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-[#0D0D10] to-transparent z-10"
-          />
-
-          <div
-            className={`animate-ticker-seamless items-center py-1.5 ${
-              isPaused || selectedItem ? 'is-paused' : ''
-            }`}
-          >
-            {[0, 1].map((copyIdx) => (
-              <div
-                key={copyIdx}
-                aria-hidden={copyIdx === 1 ? 'true' : undefined}
-                className="flex items-center shrink-0"
-              >
-                {headlines.map((item, idx) => (
-                  <button
-                    key={`${copyIdx}-${item.id}`}
-                    type="button"
-                    onClick={() => {
-                      setFocusedIndex(idx);
-                      setSelectedItem((curr) => (curr?.id === item.id ? null : item));
-                    }}
-                    className="group inline-flex items-center gap-2 px-5 py-1 text-left hover:text-[#3898FF] focus-visible:outline-none focus-visible:text-[#3898FF] transition-colors cursor-pointer whitespace-nowrap"
-                    title="Click to read dispatch summary"
-                  >
-                    <span className="text-[11px] text-[#3898FF] font-semibold">
-                      {item.source}
-                    </span>
-                    <span className="text-[#52525B]" aria-hidden="true">
-                      ·
-                    </span>
-                    <span className="text-xs sm:text-[13px] font-medium text-white group-hover:text-[#3898FF] transition-colors">
-                      {item.title}
-                    </span>
-                    <span className="text-[#52525B]" aria-hidden="true">
-                      ·
-                    </span>
-                    <span className="text-[11px] font-mono tabular-nums text-[#A1A1A6]">
-                      {item.publishedAt}
-                    </span>
-                    <span className="ml-4 text-[#3F3F46]" aria-hidden="true">
-                      •
-                    </span>
-                  </button>
-                ))}
-              </div>
-            ))}
+      <div className="max-w-7xl mx-auto">
+        <div className="flex items-center min-h-[42px] text-xs rounded-full bg-[#121218] border border-white/10 shadow-[0_4px_18px_rgba(0,0,0,0.45)] overflow-hidden p-1 gap-1.5">
+          {/* Left Rounded Breaking Badge */}
+          <div className="bg-gradient-to-r from-[#E11D48] to-[#D70015] text-white px-3.5 py-1.5 rounded-full flex items-center gap-2 shrink-0 font-semibold tracking-tight shadow-xs">
+            <span
+              className="w-2 h-2 rounded-full bg-white animate-live-pulse shrink-0"
+              aria-hidden="true"
+            />
+            <span className="whitespace-nowrap text-[11px] font-bold">BREAKING</span>
+            <span className="hidden md:inline text-white/70">·</span>
+            <span className="hidden md:inline text-[10px] font-mono text-white/95 whitespace-nowrap">
+              {usingLiveFeed ? 'LIVE WIRE' : 'NEWS DESK'}
+            </span>
           </div>
-        </div>
 
-        {/* Right Controls & Studio Clock */}
-        <div className="bg-[#0D0D10] border-l border-[#202024] px-2.5 sm:px-3 flex items-center gap-1.5 shrink-0">
-          <button
-            type="button"
-            onClick={() => handleStepHeadline(-1)}
-            className="p-1.5 text-[#A1A1A6] hover:text-white hover:bg-[#1C1C1F] rounded-md transition-colors cursor-pointer"
-            aria-label="Previous headline"
-          >
-            <ChevronLeft size={14} />
-          </button>
+          {/* Center Scrolling Track */}
+          <div className="relative flex-1 overflow-hidden flex items-center">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-0 left-0 w-6 bg-gradient-to-r from-[#121218] to-transparent z-10"
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-[#121218] to-transparent z-10"
+            />
 
-          <button
-            type="button"
-            onClick={() => setIsPaused((prev) => !prev)}
-            className="p-1.5 text-[#A1A1A6] hover:text-white hover:bg-[#1C1C1F] rounded-md transition-colors cursor-pointer"
-            aria-label={isPaused ? 'Resume ticker' : 'Pause ticker'}
-          >
-            {isPaused ? <Play size={13} /> : <Pause size={13} />}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => handleStepHeadline(1)}
-            className="p-1.5 text-[#A1A1A6] hover:text-white hover:bg-[#1C1C1F] rounded-md transition-colors cursor-pointer"
-            aria-label="Next headline"
-          >
-            <ChevronRight size={14} />
-          </button>
-
-          <button
-            type="button"
-            onClick={fetchBreakingNews}
-            disabled={isFetching}
-            className="p-1.5 text-[#A1A1A6] hover:text-[#3898FF] hover:bg-[#1C1C1F] rounded-md transition-colors disabled:opacity-50 cursor-pointer"
-            aria-label="Refresh breaking news"
-          >
-            <RefreshCw size={13} className={isFetching ? 'animate-spin text-[#3898FF]' : ''} />
-          </button>
-
-          <div className="hidden lg:flex items-center gap-1.5 pl-2 ml-1 border-l border-[#202024] text-[11px] font-mono tabular-nums text-[#A1A1A6] whitespace-nowrap">
-            <Clock size={12} className="text-[#71717A] shrink-0" />
-            <span>{clockText}</span>
-          </div>
-        </div>
-      </div>
-
-      {/* Expandable Inline Headline Summary */}
-      {selectedItem && (
-        <div className="bg-[#121214] border-t border-[#202024] px-4 sm:px-6 py-3.5 flex items-start justify-between gap-4">
-          <div className="space-y-1 min-w-0">
-            <div className="flex items-center gap-2 text-[11px] text-[#A1A1A6] flex-wrap">
-              <span className="inline-flex items-center gap-1 text-[#3898FF] font-semibold">
-                <Globe size={12} />
-                <span>{selectedItem.source}</span>
-              </span>
-              <span aria-hidden="true">·</span>
-              <span>{selectedItem.category}</span>
-              <span aria-hidden="true">·</span>
-              <span className="font-mono tabular-nums">{selectedItem.publishedAt}</span>
-              <span aria-hidden="true">·</span>
-              <span className="font-mono tabular-nums text-[#71717A]">
-                {focusedIndex + 1}/{headlines.length}
-              </span>
+            <div
+              className={`animate-ticker-seamless items-center py-1 ${
+                isPaused || selectedItem ? 'is-paused' : ''
+              }`}
+            >
+              {[0, 1].map((copyIdx) => (
+                <div
+                  key={copyIdx}
+                  aria-hidden={copyIdx === 1 ? 'true' : undefined}
+                  className="flex items-center shrink-0"
+                >
+                  {headlines.map((item, idx) => (
+                    <button
+                      key={`${copyIdx}-${item.id}`}
+                      type="button"
+                      onClick={() => {
+                        setFocusedIndex(idx);
+                        setSelectedItem((curr) => (curr?.id === item.id ? null : item));
+                      }}
+                      className="group inline-flex items-center gap-2 px-5 py-1 text-left hover:text-[#3898FF] focus-visible:outline-none focus-visible:text-[#3898FF] transition-colors cursor-pointer whitespace-nowrap"
+                      title="Click to read dispatch summary"
+                    >
+                      <span className="text-[11px] text-[#3898FF] font-semibold">
+                        {item.source}
+                      </span>
+                      <span className="text-[#52525B]" aria-hidden="true">
+                        ·
+                      </span>
+                      <span className="text-xs sm:text-[13px] font-medium text-white group-hover:text-[#3898FF] transition-colors">
+                        {item.title}
+                      </span>
+                      <span className="text-[#52525B]" aria-hidden="true">
+                        ·
+                      </span>
+                      <span className="text-[11px] font-mono tabular-nums text-[#A1A1A6]">
+                        {item.publishedAt}
+                      </span>
+                      <span className="ml-4 text-[#3F3F46]" aria-hidden="true">
+                        •
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              ))}
             </div>
-            <h3 className="text-sm font-bold text-white leading-snug">
-              {selectedItem.title}
-            </h3>
-            <p className="text-xs text-[#A1A1A6] leading-relaxed max-w-4xl">
-              {selectedItem.summary}
-            </p>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setSelectedItem(null)}
-            className="p-1.5 text-[#A1A1A6] hover:text-white hover:bg-[#1C1C1F] rounded-lg transition-colors shrink-0 cursor-pointer"
-            aria-label="Close headline summary"
-          >
-            <X size={15} />
-          </button>
+          {/* Right Rounded Controls & Studio Clock */}
+          <div className="flex items-center gap-1 pr-1.5 pl-2 border-l border-white/10 shrink-0">
+            <button
+              type="button"
+              onClick={() => handleStepHeadline(-1)}
+              className="p-1.5 text-[#A1A1A6] hover:text-white hover:bg-white/10 rounded-full transition-colors cursor-pointer"
+              aria-label="Previous headline"
+            >
+              <ChevronLeft size={14} />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setIsPaused((prev) => !prev)}
+              className="p-1.5 text-[#A1A1A6] hover:text-white hover:bg-white/10 rounded-full transition-colors cursor-pointer"
+              aria-label={isPaused ? 'Resume ticker' : 'Pause ticker'}
+            >
+              {isPaused ? <Play size={13} /> : <Pause size={13} />}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleStepHeadline(1)}
+              className="p-1.5 text-[#A1A1A6] hover:text-white hover:bg-white/10 rounded-full transition-colors cursor-pointer"
+              aria-label="Next headline"
+            >
+              <ChevronRight size={14} />
+            </button>
+
+            <button
+              type="button"
+              onClick={fetchBreakingNews}
+              disabled={isFetching}
+              className="p-1.5 text-[#A1A1A6] hover:text-[#3898FF] hover:bg-white/10 rounded-full transition-colors disabled:opacity-50 cursor-pointer"
+              aria-label="Refresh breaking news"
+            >
+              <RefreshCw size={13} className={isFetching ? 'animate-spin text-[#3898FF]' : ''} />
+            </button>
+
+            <div className="hidden lg:flex items-center gap-1.5 pl-2 ml-1 border-l border-white/10 text-[11px] font-mono tabular-nums text-[#A1A1A6] whitespace-nowrap">
+              <Clock size={12} className="text-[#71717A] shrink-0" />
+              <span>{clockText}</span>
+            </div>
+          </div>
         </div>
-      )}
+
+        {/* Expandable Inline Headline Summary */}
+        {selectedItem && (
+          <div className="mt-2 rounded-2xl bg-[#121218] border border-white/10 px-5 py-3.5 flex items-start justify-between gap-4 shadow-lg">
+            <div className="space-y-1 min-w-0">
+              <div className="flex items-center gap-2 text-[11px] text-[#A1A1A6] flex-wrap">
+                <span className="inline-flex items-center gap-1 text-[#3898FF] font-semibold">
+                  <Globe size={12} />
+                  <span>{selectedItem.source}</span>
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>{selectedItem.category}</span>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono tabular-nums">{selectedItem.publishedAt}</span>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono tabular-nums text-[#71717A]">
+                  {focusedIndex + 1}/{headlines.length}
+                </span>
+              </div>
+              <h3 className="text-sm font-bold text-white leading-snug">
+                {selectedItem.title}
+              </h3>
+              <p className="text-xs text-[#A1A1A6] leading-relaxed max-w-4xl">
+                {selectedItem.summary}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setSelectedItem(null)}
+              className="p-1.5 text-[#A1A1A6] hover:text-white hover:bg-white/10 rounded-full transition-colors shrink-0 cursor-pointer"
+              aria-label="Close headline summary"
+            >
+              <X size={15} />
+            </button>
+          </div>
+        )}
+      </div>
     </section>
   );
 }

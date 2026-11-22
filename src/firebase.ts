@@ -588,7 +588,15 @@ export async function upsertRightsLedgerEntry(input: {
 
 export async function approveRightsLedgerEntry(
   itemId: string,
-  approvedLicenceType: LicenceType
+  approvedLicenceType: LicenceType,
+  fallbackMeta?: {
+    authorId?: string;
+    title?: string;
+    rightsHolder?: string;
+    licenceUrl?: string;
+    territory?: string;
+    expiry?: string;
+  }
 ): Promise<void> {
   const safeId = sanitizeId(itemId);
   const path = `rights_ledger/${safeId}`;
@@ -596,13 +604,32 @@ export async function approveRightsLedgerEntry(
     handleFirestoreError(new Error('Firestore is not configured.'), OperationType.UPDATE, path);
   }
 
+  const ref = doc(db, 'rights_ledger', safeId);
   try {
-    await updateDoc(doc(db, 'rights_ledger', safeId), {
-      licenceType: approvedLicenceType,
-      requestedLicenceType: approvedLicenceType,
-      rightsStatus: 'APPROVED' as const,
-      updatedAt: serverTimestamp(),
-    });
+    const snap = await getDoc(ref);
+    if (snap.exists()) {
+      await updateDoc(ref, {
+        licenceType: approvedLicenceType,
+        requestedLicenceType: approvedLicenceType,
+        rightsStatus: 'APPROVED' as const,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(ref, {
+        id: safeId,
+        authorId: sanitizeId(fallbackMeta?.authorId || auth?.currentUser?.uid || 'editorial-desk'),
+        title: clampString(fallbackMeta?.title || 'Broadcast Item', 2, 140, 'Broadcast Item'),
+        rightsHolder: String(fallbackMeta?.rightsHolder || 'Bengal TV Editorial Board').trim().slice(0, 120),
+        licenceType: approvedLicenceType,
+        requestedLicenceType: approvedLicenceType,
+        licenceUrl: String(fallbackMeta?.licenceUrl || 'https://bangletv.com/charter').trim().slice(0, 600),
+        territory: clampString(fallbackMeta?.territory || 'Global', 1, 80, 'Global'),
+        expiry: String(fallbackMeta?.expiry || '2028-12-31').trim().slice(0, 32),
+        rightsStatus: 'APPROVED' as const,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }

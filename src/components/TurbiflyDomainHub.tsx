@@ -164,11 +164,13 @@ export default function TurbiflyDomainHub({ onClose }: TurbiflyDomainHubProps) {
           {/* Domain Status Overview Banner */}
           <div className="bg-white/70 backdrop-blur-md border border-[#E5E5EA]/80 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row items-center justify-between gap-4 shadow-2xs">
             <div className="flex items-center gap-3.5 min-w-0">
-              <img
-                src={BENGAL_TV_OFFICIAL_LOGO}
-                alt="Bengal TV Logo"
-                className="w-12 h-12 rounded-xl object-contain bg-white border border-[#E5E5EA] p-1 shrink-0 shadow-2xs"
-              />
+              <span className="w-12 h-12 rounded-full overflow-hidden ring-1 ring-black/10 shrink-0 shadow-2xs">
+                <img
+                  src={BENGAL_TV_OFFICIAL_LOGO}
+                  alt="Bengal TV Logo"
+                  className="w-full h-full object-cover scale-[1.04]"
+                />
+              </span>
               <div className="space-y-0.5 min-w-0">
                 <div className="flex items-center gap-2">
                   <span className="font-bold text-sm sm:text-base text-[#1D1D1F] font-mono">
@@ -198,7 +200,7 @@ export default function TurbiflyDomainHub({ onClose }: TurbiflyDomainHubProps) {
                     Required DNS Records for bangletv.com
                   </h3>
                   <p className="text-xs text-[#86868B]">
-                    আপনার Domain Provider (যেমন Namecheap, Cloudflare, GoDaddy ইত্যাদি) এর DNS Management এ এই রেকর্ডগুলো যোগ করুন:
+                    Add these records inside your Domain Registrar DNS Management panel (Namecheap, Cloudflare, GoDaddy, etc.):
                   </p>
                 </div>
               </div>
@@ -264,12 +266,12 @@ export default function TurbiflyDomainHub({ onClose }: TurbiflyDomainHubProps) {
                   <span>Firebase Authentication Authorized Domain Check</span>
                 </div>
                 <p className="text-[#6E6E73] leading-relaxed">
-                  গুগল লগইন এবং ফায়ারবেস অথেন্টিকেশন <code className="font-mono text-[#1D1D1F]">bangletv.com</code> এ কাজ করার জন্য{' '}
+                  To enable Google Sign-In and Firebase Authentication on <code className="font-mono text-[#1D1D1F]">bangletv.com</code>, add{' '}
+                  <code className="font-mono text-[#0066CC]">bangletv.com</code> and{' '}
+                  <code className="font-mono text-[#0066CC]">www.bangletv.com</code> under{' '}
                   <strong>Firebase Console</strong> &rarr; <strong>Authentication</strong> &rarr;{' '}
-                  <strong>Settings</strong> &rarr; <strong>Authorized domains</strong> এ{' '}
-                  <code className="font-mono text-[#0066CC]">bangletv.com</code> এবং{' '}
-                  <code className="font-mono text-[#0066CC]">www.bangletv.com</code> যোগ করুন (Project ID:{' '}
-                  <code className="font-mono text-[#1D1D1F]">bamboo-castle-9vr20</code>)।
+                  <strong>Settings</strong> &rarr; <strong>Authorized domains</strong> (Project ID:{' '}
+                  <code className="font-mono text-[#1D1D1F]">bamboo-castle-9vr20</code>).
                 </p>
               </div>
             </div>
@@ -282,7 +284,7 @@ export default function TurbiflyDomainHub({ onClose }: TurbiflyDomainHubProps) {
                   Google Cloud Run Custom Domain Mapping Instructions
                 </h3>
                 <p className="text-[#6E6E73] leading-relaxed">
-                  গুগল ক্লাউড রান সার্ভিসের সাথে <code className="font-mono font-bold text-[#1D1D1F]">bangletv.com</code> যুক্ত করতে নিচের gcloud কমান্ড ব্যবহার করুন:
+                  Use the gcloud CLI commands below to bind <code className="font-mono font-bold text-[#1D1D1F]">bangletv.com</code> to your Google Cloud Run service:
                 </p>
 
                 <div className="bg-[#1D1D1F] text-white p-3.5 rounded-xl font-mono text-[11px] space-y-2 relative">
@@ -314,9 +316,9 @@ export default function TurbiflyDomainHub({ onClose }: TurbiflyDomainHubProps) {
                 </div>
 
                 <div className="p-3 bg-[#F5F5F7] rounded-xl text-[#6E6E73] space-y-1">
-                  <div className="font-semibold text-[#1D1D1F]">অটোমেটিক SSL সার্টিফিকেট:</div>
+                  <div className="font-semibold text-[#1D1D1F]">Automatic Managed SSL Certificate:</div>
                   <p>
-                    Google Cloud স্বয়ংক্রিয়ভাবে Let&apos;s Encrypt এর মাধ্যমে ফ্রি Managed SSL সার্টিফিকেট ইস্যু করবে। DNS প্রোপ্রাগেশনের পর ১৫ থেকে ৩০ মিনিটের মধ্যে সার্টিফিকেট সক্রিয় হয়ে যাবে।
+                    Google Cloud automatically provisions a free Managed SSL certificate via Let&apos;s Encrypt. Once DNS propagation completes, HTTPS activates within 15–30 minutes.
                   </p>
                 </div>
               </div>
@@ -330,18 +332,18 @@ export default function TurbiflyDomainHub({ onClose }: TurbiflyDomainHubProps) {
                   Cloudflare Pages / Proxy Integration
                 </h3>
                 <p className="text-[#6E6E73] leading-relaxed">
-                  আপনি যদি Cloudflare Pages এ ফ্রন্টএন্ড হোস্ট করতে চান অথবা Cloudflare DNS Proxy ব্যবহার করতে চান:
+                  If you host the frontend on Cloudflare Pages or route traffic through Cloudflare DNS Proxy:
                 </p>
 
                 <ol className="list-decimal pl-4 space-y-2 text-[#6E6E73]">
                   <li>
-                    <strong>Cloudflare Pages ড্যাশবোর্ডে যান:</strong> Workers &amp; Pages &rarr; your project &rarr; <strong>Custom domains</strong> &rarr; <strong>Set up a custom domain</strong> বাটনে ক্লিক করে <code className="font-mono text-[#1D1D1F]">bangletv.com</code> লিখুন।
+                    <strong>Open Cloudflare Pages Dashboard:</strong> Go to Workers &amp; Pages &rarr; your project &rarr; <strong>Custom domains</strong> &rarr; <strong>Set up a custom domain</strong> and enter <code className="font-mono text-[#1D1D1F]">bangletv.com</code>.
                   </li>
                   <li>
-                    <strong>DNS Proxy:</strong> Cloudflare স্বয়ংক্রিয়ভাবে CNAME রেকর্ড সেট করে দিবে এবং গ্লোবাল এজ ক্যাশিং এবং DDoS প্রোটেকশন সক্রিয় করবে।
+                    <strong>DNS Proxy:</strong> Cloudflare automatically configures CNAME routing and enables global edge caching with DDoS protection.
                   </li>
                   <li>
-                    <strong>ব্রডকাস্ট লোগো ভেরিফিকেশন:</strong> অফিসিয়াল বেঙ্গল টিভি লোগো <code className="font-mono text-[#1D1D1F]">/bengal-tv-logo.jpg</code> সরাসরি Cloudflare Edge থেকে ক্যাশ ও লোড হবে।
+                    <strong>Broadcast Emblem Verification:</strong> The official Bengal TV emblem at <code className="font-mono text-[#1D1D1F]">/bengal-tv-logo.jpg</code> loads directly from Cloudflare Edge cache.
                   </li>
                 </ol>
               </div>
@@ -364,7 +366,7 @@ export default function TurbiflyDomainHub({ onClose }: TurbiflyDomainHubProps) {
             type="button"
             onClick={handleTestConnection}
             disabled={isSyncing}
-            className="px-4 py-2 bg-[#F5F5F7] hover:bg-[#E5E5EA] text-[#1D1D1F] text-xs font-semibold rounded-xl border border-[#E5E5EA] flex items-center gap-2 cursor-pointer transition-colors"
+            className="px-4 py-2 bg-[#F5F5F7] hover:bg-[#E5E5EA] text-[#1D1D1F] text-xs font-semibold rounded-full border border-[#E5E5EA] flex items-center gap-2 cursor-pointer transition-colors"
           >
             <RefreshCw size={14} className={isSyncing ? 'animate-spin text-[#0066CC]' : ''} />
             <span>Re-verify DNS &amp; SSL</span>
@@ -375,7 +377,7 @@ export default function TurbiflyDomainHub({ onClose }: TurbiflyDomainHubProps) {
               href="https://bangletv.com"
               target="_blank"
               rel="noopener noreferrer"
-              className="px-4 py-2 bg-[#F5F5F7] hover:bg-[#E5E5EA] text-[#0066CC] text-xs font-semibold rounded-xl border border-[#E5E5EA] flex items-center gap-1.5 transition-colors cursor-pointer"
+              className="px-4 py-2 bg-[#F5F5F7] hover:bg-[#E5E5EA] text-[#0066CC] text-xs font-semibold rounded-full border border-[#E5E5EA] flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <span>Visit bangletv.com</span>
               <ExternalLink size={12} />
@@ -385,7 +387,7 @@ export default function TurbiflyDomainHub({ onClose }: TurbiflyDomainHubProps) {
               <button
                 type="button"
                 onClick={onClose}
-                className="px-5 py-2 bg-[#0066CC] hover:bg-[#0055B3] text-white font-semibold text-xs rounded-xl cursor-pointer transition-colors"
+                className="px-5 py-2 bg-[#0066CC] hover:bg-[#0055B3] text-white font-semibold text-xs rounded-full cursor-pointer transition-colors"
               >
                 Close
               </button>

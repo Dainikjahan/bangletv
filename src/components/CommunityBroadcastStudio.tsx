@@ -242,25 +242,25 @@ export default function CommunityBroadcastStudio({
     setSourceMode('url');
 
     if (type === 'humanitarian') {
-      setTitle('উপকূলীয় মানুষের জীবন ও সুপেয় পানির সংগ্রাম — সুন্দরবন মানবিক প্রামাণ্যচিত্র');
+      setTitle('Coastal Clean Water Resilience — Sundarbans Humanitarian Documentary');
       setCategory('DOCUMENTARY');
       setLocation('Satkhira · Sundarbans Coast');
-      setLanguage('Bengali');
+      setLanguage('English');
       setVideoUrl('https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8');
       setDescription(
-        'উপকূলীয় অঞ্চলে জলবায়ু পরিবর্তনের প্রভাবে লবণাক্ততা বৃদ্ধি এবং স্থানীয় মানুষের সৌর-চালিত বৃষ্টির পানি সংরক্ষণ উদ্যোগের ওপর সরেজমিন মানবিক প্রামাণ্য প্রতিবেদন।'
+        'Field documentary examining rising coastal salinity and community-led solar rainwater harvesting protecting freshwater access for island villages.'
       );
       setTranscriptNotes(
         'Field interviews with coastal families, public health workers, and hydrologists documenting community-led clean water resilience.'
       );
     } else {
-      setTitle('ঈদ স্পেশাল রোমান্টিক কমেডি মেগা সিরিয়াল ও বলিউড ড্যান্স শো');
+      setTitle('Prime Time Celebrity Comedy Drama & Music Variety Gala');
       setCategory('NEWS');
       setLocation('Studio Set');
-      setLanguage('Bengali');
+      setLanguage('English');
       setVideoUrl('https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8');
       setDescription(
-        'তারকাদের নিয়ে জমজমাট বিনোদনমূলক নাচ, গান, সেলিব্রিটি গসিপ ও পারিবারিক কমেডি ড্রামা সিরিয়াল।'
+        'Star-studded entertainment variety showcase featuring music performances, celebrity gossip, and scripted comedy drama episodes.'
       );
       setTranscriptNotes('Celebrity entertainment variety show and fictional drama episode.');
     }
@@ -401,12 +401,14 @@ export default function CommunityBroadcastStudio({
       {/* Editorial Studio Header */}
       <div className="bg-white border border-[#E5E5EA] rounded-2xl p-6 sm:p-8 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-6">
         <div className="flex items-start gap-4">
-          <img
-            src={BENGAL_TV_OFFICIAL_LOGO}
-            alt="Bengal TV"
-            referrerPolicy="no-referrer"
-            className="w-14 h-14 rounded-full object-cover bg-[#0A0A0C] border border-[#E5E5EA] shrink-0"
-          />
+          <span className="w-14 h-14 rounded-full overflow-hidden ring-1 ring-black/10 shadow-sm shrink-0">
+            <img
+              src={BENGAL_TV_OFFICIAL_LOGO}
+              alt="Bengal TV"
+              referrerPolicy="no-referrer"
+              className="w-full h-full object-cover scale-[1.04]"
+            />
+          </span>
           <div className="space-y-1.5">
             <div className="text-xs font-medium text-[#6E6E73]">
               Global Citizen Journalism · Humanitarian Documentary Desk
@@ -448,7 +450,7 @@ export default function CommunityBroadcastStudio({
                 <button
                   type="button"
                   onClick={() => signOutContributor()}
-                  className="px-2.5 py-1.5 text-xs font-medium text-[#6E6E73] hover:text-[#1D1D1F] bg-[#F5F5F7] hover:bg-[#E5E5EA] rounded-lg flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  className="px-3 py-1.5 text-xs font-medium text-[#6E6E73] hover:text-[#1D1D1F] bg-[#F5F5F7] hover:bg-[#E5E5EA] rounded-full flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
                 >
                   <LogOut size={13} />
                   <span>Sign Out</span>
@@ -465,7 +467,7 @@ export default function CommunityBroadcastStudio({
                   type="button"
                   onClick={handleGoogleSignIn}
                   disabled={authBusy}
-                  className="w-full py-2.5 px-4 bg-[#1D1D1F] hover:bg-[#333336] text-white font-semibold text-xs rounded-xl flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                  className="w-full py-2.5 px-4 bg-[#1D1D1F] hover:bg-[#333336] text-white font-semibold text-xs rounded-full flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
                 >
                   {authBusy ? (
                     <>
@@ -641,14 +643,14 @@ export default function CommunityBroadcastStudio({
               <button
                 type="button"
                 onClick={() => loadSampleSubmission('humanitarian')}
-                className="px-3 py-1.5 bg-[#F5F5F7] hover:bg-[#E5E5EA] text-[#1D1D1F] text-[11px] font-medium rounded-lg border border-[#E5E5EA] transition-colors cursor-pointer whitespace-nowrap"
+                className="px-3.5 py-1.5 bg-[#F5F5F7] hover:bg-[#E5E5EA] text-[#1D1D1F] text-[11px] font-medium rounded-full border border-[#E5E5EA] transition-colors cursor-pointer whitespace-nowrap"
               >
                 Sample Humanitarian Doc
               </button>
               <button
                 type="button"
                 onClick={() => loadSampleSubmission('entertainment_test')}
-                className="px-3 py-1.5 bg-[#F5F5F7] hover:bg-[#E5E5EA] text-[#6E6E73] text-[11px] font-medium rounded-lg border border-[#E5E5EA] transition-colors cursor-pointer whitespace-nowrap"
+                className="px-3.5 py-1.5 bg-[#F5F5F7] hover:bg-[#E5E5EA] text-[#6E6E73] text-[11px] font-medium rounded-full border border-[#E5E5EA] transition-colors cursor-pointer whitespace-nowrap"
               >
                 Test Entertainment Filter
               </button>
@@ -657,11 +659,11 @@ export default function CommunityBroadcastStudio({
 
           {/* Video Source Segmented Control */}
           <div className="space-y-3">
-            <div className="inline-flex bg-[#EFEFF4] p-1 rounded-xl text-xs font-semibold">
+            <div className="inline-flex bg-[#EFEFF4] p-1 rounded-full text-xs font-semibold">
               <button
                 type="button"
                 onClick={() => setSourceMode('file')}
-                className={`px-3.5 py-1.5 rounded-lg flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+                className={`px-4 py-1.5 rounded-full flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
                   sourceMode === 'file'
                     ? 'bg-white text-[#1D1D1F] shadow-xs'
                     : 'text-[#6E6E73] hover:text-[#1D1D1F]'
@@ -673,7 +675,7 @@ export default function CommunityBroadcastStudio({
               <button
                 type="button"
                 onClick={() => setSourceMode('url')}
-                className={`px-3.5 py-1.5 rounded-lg flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+                className={`px-4 py-1.5 rounded-full flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
                   sourceMode === 'url'
                     ? 'bg-white text-[#1D1D1F] shadow-xs'
                     : 'text-[#6E6E73] hover:text-[#1D1D1F]'
@@ -998,7 +1000,7 @@ export default function CommunityBroadcastStudio({
               type="button"
               onClick={handleRunComplianceCheck}
               disabled={isAnalyzing}
-              className="px-5 py-2.5 bg-[#F5F5F7] hover:bg-[#E5E5EA] border border-[#D2D2D7] text-[#1D1D1F] font-semibold text-xs rounded-xl flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
+              className="px-5 py-2.5 bg-[#F5F5F7] hover:bg-[#E5E5EA] border border-[#D2D2D7] text-[#1D1D1F] font-semibold text-xs rounded-full flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
             >
               {isAnalyzing ? (
                 <>
@@ -1017,7 +1019,7 @@ export default function CommunityBroadcastStudio({
               type="button"
               onClick={handlePublishBroadcast}
               disabled={!canSubmitStudio || !isApprovalFresh || !videoUrl.trim() || isPublishing}
-              className="px-6 py-2.5 bg-[#0066CC] hover:bg-[#0055B3] disabled:bg-[#E5E5EA] disabled:text-[#86868B] text-white font-semibold text-xs rounded-xl flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+              className="px-6 py-2.5 bg-[#0066CC] hover:bg-[#0055B3] disabled:bg-[#E5E5EA] disabled:text-[#86868B] text-white font-semibold text-xs rounded-full flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
             >
               {isPublishing ? (
                 <>
@@ -1105,11 +1107,11 @@ export default function CommunityBroadcastStudio({
             </p>
           </div>
 
-          <div className="inline-flex bg-[#EFEFF4] p-1 rounded-xl text-xs font-semibold self-start">
+          <div className="inline-flex bg-[#EFEFF4] p-1 rounded-full text-xs font-semibold self-start">
             <button
               type="button"
               onClick={() => setFeedScopeTab('PUBLIC')}
-              className={`px-3.5 py-1.5 rounded-lg flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+              className={`px-3.5 py-1.5 rounded-full flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
                 feedScopeTab === 'PUBLIC'
                   ? 'bg-white text-[#1D1D1F] shadow-xs'
                   : 'text-[#6E6E73] hover:text-[#1D1D1F]'
@@ -1121,7 +1123,7 @@ export default function CommunityBroadcastStudio({
             <button
               type="button"
               onClick={() => setFeedScopeTab('COMMUNITY_ONLY')}
-              className={`px-3.5 py-1.5 rounded-lg flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+              className={`px-3.5 py-1.5 rounded-full flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
                 feedScopeTab === 'COMMUNITY_ONLY'
                   ? 'bg-white text-[#1D1D1F] shadow-xs'
                   : 'text-[#6E6E73] hover:text-[#1D1D1F]'
@@ -1188,7 +1190,7 @@ export default function CommunityBroadcastStudio({
                       <button
                         type="button"
                         onClick={() => onWatchBroadcast(mappedItem)}
-                        className="px-3.5 py-1.5 bg-[#0066CC] hover:bg-[#0055B3] text-white text-xs font-semibold rounded-lg flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                        className="px-4 py-1.5 bg-[#0066CC] hover:bg-[#0055B3] text-white text-xs font-semibold rounded-full flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
                       >
                         <Play size={12} className="fill-white" />
                         <span>Watch on Bengal TV</span>
@@ -1197,7 +1199,7 @@ export default function CommunityBroadcastStudio({
                       <button
                         type="button"
                         onClick={() => handleCopyShareLink(docItem.id)}
-                        className="px-2.5 py-1.5 bg-white hover:bg-[#EFEFF4] border border-[#D2D2D7] text-[#1D1D1F] text-xs font-medium rounded-lg flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
+                        className="px-3 py-1.5 bg-white hover:bg-[#EFEFF4] border border-[#D2D2D7] text-[#1D1D1F] text-xs font-medium rounded-full flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
                         title="Copy shareable broadcast link"
                       >
                         {copiedId === docItem.id ? (
@@ -1224,14 +1226,14 @@ export default function CommunityBroadcastStudio({
                               docItem.distributionScope === 'PUBLIC' ? 'COMMUNITY_ONLY' : 'PUBLIC'
                             )
                           }
-                          className="px-2.5 py-1.5 bg-white hover:bg-[#EFEFF4] border border-[#D2D2D7] text-[11px] font-medium text-[#6E6E73] hover:text-[#1D1D1F] rounded-lg cursor-pointer whitespace-nowrap"
+                          className="px-3 py-1.5 bg-white hover:bg-[#EFEFF4] border border-[#D2D2D7] text-[11px] font-medium text-[#6E6E73] hover:text-[#1D1D1F] rounded-full cursor-pointer whitespace-nowrap"
                         >
                           Switch to {docItem.distributionScope === 'PUBLIC' ? 'Community' : 'Global'}
                         </button>
                         <button
                           type="button"
                           onClick={() => deletePublishedBroadcast(docItem.id)}
-                          className="p-1.5 text-[#6E6E73] hover:text-[#D70015] bg-white border border-[#D2D2D7] rounded-lg cursor-pointer"
+                          className="p-1.5 text-[#6E6E73] hover:text-[#D70015] bg-white border border-[#D2D2D7] rounded-full cursor-pointer"
                           title="Delete broadcast"
                         >
                           <Trash2 size={13} />

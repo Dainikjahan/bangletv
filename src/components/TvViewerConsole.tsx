@@ -41,7 +41,10 @@ const EDITORIAL_TABS = [
   { id: 'BENGALI', label: 'Bengali News & Diaspora' },
   { id: 'AMERICAS', label: 'American News' },
   { id: 'EUROPE', label: 'European & Global News' },
-  { id: 'DOCUMENTARY', label: 'Humanitarian & Mankind Docs' },
+  { id: 'DISCOVERY_HISTORY', label: 'Discovery, History & Docs' },
+  { id: 'SPORTS', label: 'Sports' },
+  { id: 'KIDS', label: 'Cartoons & Kids' },
+  { id: 'CLASSIC', label: 'Classic & Heritage' },
   { id: 'CITIZEN', label: 'Citizen Uploads' },
   { id: 'FAVORITES', label: 'Saved' },
 ];
@@ -63,6 +66,7 @@ export default function TvViewerConsole({
   const [aspectRatio, setAspectRatio] = useState<'16:9' | '4:3'>('16:9');
   const [isDrawerOpen, setIsDrawerOpen] = useState<boolean>(false);
   const [drawerLimit, setDrawerLimit] = useState<number>(80);
+  const [showAllGrid, setShowAllGrid] = useState<boolean>(false);
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
 
@@ -302,7 +306,7 @@ export default function TvViewerConsole({
         ? prev.filter((id) => id !== channelId)
         : [...prev, channelId];
       try {
-        localStorage.setItem('bengaltv_saved_channels_v1', JSON.stringify(next));
+        localStorage.setItem('bengaltv_saved_channels_v2', JSON.stringify(next));
       } catch {}
       return next;
     });
@@ -355,13 +359,25 @@ export default function TvViewerConsole({
       );
     }
 
-    if (tab === 'DOCUMENTARY') {
+    if (tab === 'DISCOVERY_HISTORY') {
       return (
         c.category === 'DOCUMENTARY' ||
         c.category === 'SCIENCE' ||
         c.category === 'EDUCATION' ||
         c.category === 'PUBLIC_SERVICE'
       );
+    }
+
+    if (tab === 'SPORTS') {
+      return c.category === 'SPORTS';
+    }
+
+    if (tab === 'KIDS') {
+      return c.category === 'CARTOONS' || c.category === 'CHILDREN';
+    }
+
+    if (tab === 'CLASSIC') {
+      return c.category === 'CULTURE';
     }
 
     if (tab === 'CITIZEN') {
@@ -391,17 +407,17 @@ export default function TvViewerConsole({
     <div
       ref={containerRef}
       className={`relative w-full bg-[#000000] text-[#F5F5F7] flex flex-col select-none overflow-x-hidden ${
-        isFullscreen ? 'h-screen w-screen' : 'min-h-[calc(100vh-60px)]'
+        isFullscreen ? 'h-screen w-screen' : 'min-h-[calc(100vh-64px)]'
       }`}
     >
       {/* 1. Broadcast Video Stage - Pure Cinematic Black Background */}
-      <div className="w-full bg-[#000000] border-b border-[#1A1A1E] flex justify-center">
+      <div className="w-full bg-[#000000] sm:px-6 sm:pt-3 sm:pb-1 flex justify-center">
         <div
           className={`relative w-full ${
             aspectRatio === '16:9'
               ? 'aspect-video max-w-[1440px]'
               : 'aspect-[4/3] max-w-[1040px]'
-          } max-h-[70vh] bg-[#000000] flex items-center justify-center overflow-hidden transition-all duration-200`}
+          } max-h-[70vh] bg-[#000000] sm:rounded-2xl sm:ring-1 sm:ring-white/10 shadow-[0_12px_40px_rgba(0,0,0,0.8)] flex items-center justify-center overflow-hidden transition-all duration-200`}
         >
           <UniversalVideoPlayer
             channel={activeChannel}
@@ -457,7 +473,7 @@ export default function TvViewerConsole({
                 <button
                   type="button"
                   onClick={handleJumpToLive}
-                  className="px-2.5 py-1 bg-[#D70015] hover:bg-[#FF453A] text-white font-semibold rounded-lg text-[11px] flex items-center gap-1 shrink-0 cursor-pointer whitespace-nowrap transition-colors"
+                  className="px-3 py-1 bg-[#D70015] hover:bg-[#FF453A] text-white font-semibold rounded-full text-[11px] flex items-center gap-1 shrink-0 cursor-pointer whitespace-nowrap transition-colors shadow-xs"
                 >
                   <Radio size={11} />
                   <span>Return to Live</span>
@@ -500,13 +516,13 @@ export default function TvViewerConsole({
             </div>
           )}
 
-          {/* Clean Apple Transport Control Strip */}
-          <div className="flex items-center justify-between gap-1.5 pt-0.5 overflow-x-auto no-scrollbar">
+          {/* Clean Rounded Broadcast Transport Strip */}
+          <div className="flex items-center justify-between gap-2 pt-0.5 overflow-x-auto no-scrollbar">
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => switchChannelByDelta(-1)}
-                className="py-2 px-3 bg-[#1C1C21] hover:bg-[#28282E] border border-[#2A2A30] rounded-xl text-xs font-semibold text-white flex items-center gap-1 cursor-pointer whitespace-nowrap shadow-2xs transition-colors"
+                className="py-2 px-3.5 bg-[#19191F] hover:bg-[#25252D] border border-white/10 rounded-full text-xs font-semibold text-white flex items-center gap-1 cursor-pointer whitespace-nowrap shadow-2xs transition-colors"
                 title="Previous Channel"
               >
                 <ChevronUp size={15} />
@@ -516,7 +532,7 @@ export default function TvViewerConsole({
               <button
                 type="button"
                 onClick={() => switchChannelByDelta(1)}
-                className="py-2 px-3 bg-[#1C1C21] hover:bg-[#28282E] border border-[#2A2A30] rounded-xl text-xs font-semibold text-white flex items-center gap-1 cursor-pointer whitespace-nowrap shadow-2xs transition-colors"
+                className="py-2 px-3.5 bg-[#19191F] hover:bg-[#25252D] border border-white/10 rounded-full text-xs font-semibold text-white flex items-center gap-1 cursor-pointer whitespace-nowrap shadow-2xs transition-colors"
                 title="Next Channel"
               >
                 <span>CH +</span>
@@ -529,7 +545,7 @@ export default function TvViewerConsole({
                 type="button"
                 onClick={() => handleRewind(10)}
                 disabled={!dvrState.isAllowed}
-                className="py-2 px-3 bg-[#1C1C21] hover:bg-[#28282E] disabled:opacity-40 border border-[#2A2A30] rounded-xl text-xs font-mono tabular-nums font-medium text-white flex items-center gap-1 cursor-pointer whitespace-nowrap shadow-2xs transition-colors"
+                className="py-2 px-3.5 bg-[#19191F] hover:bg-[#25252D] disabled:opacity-40 border border-white/10 rounded-full text-xs font-mono tabular-nums font-medium text-white flex items-center gap-1 cursor-pointer whitespace-nowrap shadow-2xs transition-colors"
               >
                 <RotateCcw size={14} />
                 <span>-10s</span>
@@ -538,7 +554,7 @@ export default function TvViewerConsole({
               <button
                 type="button"
                 onClick={handleTogglePlayPause}
-                className="py-2 px-5 bg-[#0066CC] hover:bg-[#0077ED] text-white font-semibold rounded-xl flex items-center justify-center cursor-pointer transition-colors shadow-2xs"
+                className="py-2 px-6 bg-[#0066CC] hover:bg-[#0A84FF] text-white font-semibold rounded-full flex items-center justify-center cursor-pointer transition-all shadow-[0_4px_14px_rgba(0,102,204,0.35)]"
                 title="Play / Pause"
               >
                 {isPlaying ? <Pause size={16} /> : <Play size={16} className="fill-white" />}
@@ -548,7 +564,7 @@ export default function TvViewerConsole({
                 type="button"
                 onClick={() => handleForward(10)}
                 disabled={!dvrState.isAllowed || dvrState.timeshiftOffsetSec === 0}
-                className="py-2 px-3 bg-[#1C1C21] hover:bg-[#28282E] disabled:opacity-40 border border-[#2A2A30] rounded-xl text-xs font-mono tabular-nums font-medium text-white flex items-center gap-1 cursor-pointer whitespace-nowrap shadow-2xs transition-colors"
+                className="py-2 px-3.5 bg-[#19191F] hover:bg-[#25252D] disabled:opacity-40 border border-white/10 rounded-full text-xs font-mono tabular-nums font-medium text-white flex items-center gap-1 cursor-pointer whitespace-nowrap shadow-2xs transition-colors"
               >
                 <RotateCw size={14} />
                 <span>+10s</span>
@@ -560,7 +576,7 @@ export default function TvViewerConsole({
               <button
                 type="button"
                 onClick={() => setAspectRatio((prev) => (prev === '16:9' ? '4:3' : '16:9'))}
-                className="py-2 px-3 bg-[#1C1C21] hover:bg-[#28282E] border border-[#2A2A30] rounded-xl text-xs font-mono tabular-nums font-semibold text-white flex items-center gap-1.5 cursor-pointer whitespace-nowrap shadow-2xs transition-colors"
+                className="py-2 px-3.5 bg-[#19191F] hover:bg-[#25252D] border border-white/10 rounded-full text-xs font-mono tabular-nums font-semibold text-white flex items-center gap-1.5 cursor-pointer whitespace-nowrap shadow-2xs transition-colors"
                 title="Toggle Aspect Ratio (16:9 / 4:3)"
               >
                 <Monitor size={14} className="text-[#3390EC]" />
@@ -570,7 +586,7 @@ export default function TvViewerConsole({
               <button
                 type="button"
                 onClick={handleToggleMute}
-                className="py-2 px-3 bg-[#1C1C21] hover:bg-[#28282E] border border-[#2A2A30] rounded-xl text-white flex items-center justify-center cursor-pointer shadow-2xs transition-colors"
+                className="p-2.5 bg-[#19191F] hover:bg-[#25252D] border border-white/10 rounded-full text-white flex items-center justify-center cursor-pointer shadow-2xs transition-colors"
                 title={isMuted ? 'Unmute' : 'Mute'}
               >
                 {isMuted ? (
@@ -583,10 +599,10 @@ export default function TvViewerConsole({
               <button
                 type="button"
                 onClick={() => setIsDrawerOpen(!isDrawerOpen)}
-                className={`py-2 px-3.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap shadow-2xs transition-colors ${
+                className={`py-2 px-4 rounded-full text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap shadow-2xs transition-colors ${
                   isDrawerOpen
                     ? 'bg-[#0066CC] text-white'
-                    : 'bg-[#1C1C21] hover:bg-[#28282E] border border-[#2A2A30] text-white'
+                    : 'bg-[#19191F] hover:bg-[#25252D] border border-white/10 text-white'
                 }`}
                 title="Open Full Channel Directory"
               >
@@ -602,15 +618,15 @@ export default function TvViewerConsole({
       <div className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-8 py-6 space-y-6">
         {/* Segmented Regional & Editorial Filter Bar + Search */}
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar bg-[#121216] border border-[#222228] p-1 rounded-xl">
+          <div className="flex items-center gap-1 overflow-x-auto no-scrollbar bg-[#121217] border border-white/10 p-1 rounded-full">
             {EDITORIAL_TABS.map((tab) => (
               <button
                 key={tab.id}
                 type="button"
                 onClick={() => setSelectedCategory(tab.id)}
-                className={`px-3.5 py-1.5 rounded-lg whitespace-nowrap text-xs font-semibold transition-all cursor-pointer shrink-0 ${
+                className={`px-3.5 py-1.5 rounded-full whitespace-nowrap text-xs font-semibold transition-all cursor-pointer shrink-0 ${
                   selectedCategory === tab.id
-                    ? 'bg-[#22222A] text-white shadow-2xs'
+                    ? 'bg-[#252530] text-white shadow-xs'
                     : 'text-[#8E8E93] hover:text-white'
                 }`}
               >
@@ -622,14 +638,14 @@ export default function TvViewerConsole({
           <div className="relative w-full lg:w-72 shrink-0">
             <Search
               size={14}
-              className="absolute left-3 top-1/2 -translate-y-1/2 text-[#6E6E73]"
+              className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#6E6E73]"
             />
             <input
               type="text"
-              placeholder="Search Bengali, US, EU, or Documentary..."
+              placeholder="Search Al Jazeera, Discovery, History, Sports, Classics..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full bg-[#121216] border border-[#222228] rounded-xl pl-9 pr-3 py-2 text-xs text-white placeholder-[#6E6E73] focus:outline-none focus:border-[#0066CC] shadow-2xs transition-colors"
+              className="w-full bg-[#121217] border border-white/10 rounded-full pl-9 pr-4 py-2 text-xs text-white placeholder-[#6E6E73] focus:outline-none focus:border-[#0066CC] shadow-2xs transition-colors"
             />
           </div>
         </div>
@@ -665,42 +681,58 @@ export default function TvViewerConsole({
 
           {filteredChannels.length === 0 ? (
             <div className="bg-[#121216] border border-[#222228] rounded-2xl p-8 text-center text-xs text-[#8E8E93] shadow-2xs">
-              No channels match your current filter. Select another regional desk or load additional streams from the M3U Directory.
+              No channels match your current filter. Select another desk or load additional streams from the M3U Directory.
             </div>
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-2">
-              {filteredChannels.slice(0, 24).map((c) => {
-                const isActive = c.id === activeChannel.id;
-                return (
-                  <button
-                    key={c.id}
-                    type="button"
-                    ref={isActive ? activeStripRef : undefined}
-                    onClick={() => onSelectChannel(c)}
-                    className={`px-2.5 py-2 rounded-xl border flex items-center gap-2.5 min-w-0 text-left cursor-pointer transition-all ${
-                      isActive
-                        ? 'bg-[#121929] border-[#0066CC] ring-2 ring-[#0066CC]/25 shadow-md'
-                        : 'bg-[#121216] border-[#202026] hover:bg-[#18181E] hover:border-[#303038] shadow-2xs'
-                    }`}
-                  >
-                    <ChannelLogoAvatar channel={c} size="sm" />
-                    <span
-                      className={`text-xs font-semibold truncate ${
-                        isActive ? 'text-[#3390EC]' : 'text-white'
+            <div className="space-y-3">
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-2.5">
+                {(showAllGrid ? filteredChannels : filteredChannels.slice(0, 36)).map((c) => {
+                  const isActive = c.id === activeChannel.id;
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      ref={isActive ? activeStripRef : undefined}
+                      onClick={() => onSelectChannel(c)}
+                      className={`p-1.5 pr-3.5 rounded-full border flex items-center gap-2.5 min-w-0 text-left cursor-pointer transition-all ${
+                        isActive
+                          ? 'bg-[#101C33] border-[#3390EC]/80 ring-1 ring-[#3390EC]/35 shadow-[0_4px_14px_rgba(0,102,204,0.25)]'
+                          : 'bg-[#141419] border-white/10 hover:bg-[#1C1C23] hover:border-white/20 shadow-2xs'
                       }`}
                     >
-                      {c.title}
-                    </span>
+                      <ChannelLogoAvatar channel={c} size="sm" />
+                      <span
+                        className={`text-xs font-semibold truncate ${
+                          isActive ? 'text-[#54A8FF]' : 'text-white/95'
+                        }`}
+                      >
+                        {c.title}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {filteredChannels.length > 36 && (
+                <div className="flex justify-center">
+                  <button
+                    type="button"
+                    onClick={() => setShowAllGrid((prev) => !prev)}
+                    className="px-4 py-1.5 bg-[#141419] hover:bg-[#1C1C23] border border-white/10 rounded-full text-xs font-semibold text-[#AEAEB2] hover:text-white transition-colors cursor-pointer"
+                  >
+                    {showAllGrid
+                      ? 'Show Top 36 Channels'
+                      : `Show All ${filteredChannels.length} Channels`}
                   </button>
-                );
-              })}
+                </div>
+              )}
             </div>
           )}
         </div>
 
         {/* Active Channel Dossier & Contributor Studio Banner */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-          <div className="lg:col-span-8 bg-[#121216] border border-[#222228] rounded-2xl p-5 sm:p-6 shadow-2xs flex flex-col justify-between gap-4">
+          <div className="lg:col-span-8 bg-[#121217] border border-white/10 rounded-3xl p-5 sm:p-6 shadow-xs flex flex-col justify-between gap-4">
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5 min-w-0">
@@ -713,7 +745,7 @@ export default function TvViewerConsole({
                 <button
                   type="button"
                   onClick={() => toggleFavorite(activeChannel.id)}
-                  className="p-1.5 text-[#8E8E93] hover:text-[#3390EC] rounded-lg hover:bg-[#1C1C22] transition-colors cursor-pointer shrink-0"
+                  className="p-2 text-[#8E8E93] hover:text-[#3390EC] rounded-full hover:bg-white/10 transition-colors cursor-pointer shrink-0"
                   title="Save Channel"
                 >
                   <Star
@@ -739,7 +771,7 @@ export default function TvViewerConsole({
               </p>
             </div>
 
-            <div className="pt-3 border-t border-[#222228] flex flex-wrap items-center justify-between gap-3">
+            <div className="pt-3 border-t border-white/10 flex flex-wrap items-center justify-between gap-3">
               <div className="text-xs text-[#8E8E93]">
                 {activeChannel.currentProgramTitle ? (
                   <>
@@ -757,7 +789,7 @@ export default function TvViewerConsole({
                 <button
                   type="button"
                   onClick={onOpenEpgModal}
-                  className="px-3.5 py-2 bg-[#1C1C21] hover:bg-[#28282E] border border-[#2A2A30] rounded-xl text-xs font-semibold text-white flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shadow-2xs"
+                  className="px-4 py-2 bg-[#1C1C22] hover:bg-[#282830] border border-white/10 rounded-full text-xs font-semibold text-white flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shadow-2xs"
                 >
                   <Layers size={14} />
                   <span>Program Guide</span>
@@ -765,7 +797,7 @@ export default function TvViewerConsole({
                 <button
                   type="button"
                   onClick={onOpenM3uModal}
-                  className="px-3.5 py-2 bg-[#1C1C21] hover:bg-[#28282E] border border-[#2A2A30] rounded-xl text-xs font-semibold text-white flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shadow-2xs"
+                  className="px-4 py-2 bg-[#1C1C22] hover:bg-[#282830] border border-white/10 rounded-full text-xs font-semibold text-white flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shadow-2xs"
                 >
                   <Globe size={14} />
                   <span>M3U Directory</span>
@@ -775,7 +807,7 @@ export default function TvViewerConsole({
           </div>
 
           {/* Citizen Journalism & Documentary Upload Callout */}
-          <div className="lg:col-span-4 bg-[#121216] border border-[#222228] rounded-2xl p-5 sm:p-6 shadow-2xs flex flex-col justify-between gap-4">
+          <div className="lg:col-span-4 bg-[#121217] border border-white/10 rounded-3xl p-5 sm:p-6 shadow-xs flex flex-col justify-between gap-4">
             <div className="space-y-2">
               <div className="flex items-center gap-2 text-xs font-semibold text-[#30D158]">
                 <ShieldCheck size={15} />
@@ -792,7 +824,7 @@ export default function TvViewerConsole({
             <button
               type="button"
               onClick={onOpenUploadStudio}
-              className="w-full py-2.5 px-4 bg-[#0066CC] hover:bg-[#0077ED] text-white font-semibold text-xs rounded-xl flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+              className="w-full py-2.5 px-5 bg-[#0066CC] hover:bg-[#0A84FF] text-white font-semibold text-xs rounded-full flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap shadow-[0_4px_14px_rgba(0,102,204,0.3)]"
             >
               <Upload size={14} />
               <span>Open Upload & Contributor Studio</span>
@@ -813,7 +845,7 @@ export default function TvViewerConsole({
                 Channel Directory ({filteredChannels.length})
               </h2>
               <span className="text-[11px] text-[#8E8E93]">
-                Bengali · American · European · Documentary
+                News · Discovery · History · Sports · Kids · Classics
               </span>
             </div>
             <div className="flex items-center gap-2">
@@ -823,14 +855,14 @@ export default function TvViewerConsole({
                   setIsDrawerOpen(false);
                   onOpenM3uModal();
                 }}
-                className="px-2.5 py-1 bg-[#1C1C21] hover:bg-[#28282E] text-[#3390EC] border border-[#2A2A30] rounded-lg text-xs font-semibold cursor-pointer whitespace-nowrap"
+                className="px-3 py-1.5 bg-[#1C1C22] hover:bg-[#282830] text-[#3390EC] border border-white/10 rounded-full text-xs font-semibold cursor-pointer whitespace-nowrap"
               >
                 + M3U
               </button>
               <button
                 type="button"
                 onClick={() => setIsDrawerOpen(false)}
-                className="p-1.5 text-[#8E8E93] hover:text-white rounded-lg bg-[#1C1C21] cursor-pointer"
+                className="w-8 h-8 flex items-center justify-center text-[#8E8E93] hover:text-white rounded-full bg-[#1C1C22] hover:bg-[#282830] border border-white/10 cursor-pointer"
               >
                 ✕
               </button>
@@ -841,14 +873,14 @@ export default function TvViewerConsole({
             <div className="relative">
               <Search
                 size={14}
-                className="absolute left-3 top-1/2 -translate-y-1/2 text-[#6E6E73]"
+                className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#6E6E73]"
               />
               <input
                 type="text"
                 placeholder="Filter by channel name, country, or number..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full bg-[#18181E] border border-[#282832] rounded-xl pl-9 pr-3 py-2 text-xs text-white placeholder-[#6E6E73] focus:outline-none focus:border-[#0066CC] focus:bg-[#1E1E26]"
+                className="w-full bg-[#18181E] border border-white/10 rounded-full pl-9 pr-4 py-2 text-xs text-white placeholder-[#6E6E73] focus:outline-none focus:border-[#0066CC] focus:bg-[#1E1E26]"
               />
             </div>
           </div>
@@ -863,7 +895,7 @@ export default function TvViewerConsole({
                     onSelectChannel(c);
                     setIsDrawerOpen(false);
                   }}
-                  className={`p-2.5 rounded-xl flex items-center justify-between cursor-pointer transition-colors ${
+                  className={`p-1.5 pr-3 rounded-full flex items-center justify-between cursor-pointer transition-colors ${
                     isActive
                       ? 'bg-[#0066CC] text-white font-semibold'
                       : 'hover:bg-[#1A1A20] text-[#E5E5EA]'
@@ -880,7 +912,7 @@ export default function TvViewerConsole({
                       e.stopPropagation();
                       toggleFavorite(c.id);
                     }}
-                    className="p-1 cursor-pointer shrink-0"
+                    className="p-1.5 rounded-full cursor-pointer shrink-0"
                   >
                     <Star
                       size={14}
@@ -902,7 +934,7 @@ export default function TvViewerConsole({
                 <button
                   type="button"
                   onClick={() => setDrawerLimit((prev) => prev + 100)}
-                  className="w-full py-2.5 bg-[#18181E] hover:bg-[#222228] text-white font-semibold text-xs rounded-xl border border-[#282832] cursor-pointer"
+                  className="w-full py-2.5 bg-[#18181E] hover:bg-[#222228] text-white font-semibold text-xs rounded-full border border-white/10 cursor-pointer"
                 >
                   Show 100 more ({filteredChannels.length - drawerLimit} remaining)
                 </button>

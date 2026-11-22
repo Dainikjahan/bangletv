@@ -94,9 +94,9 @@ export default function App() {
               typeof c.videoUrl === 'string'
           );
           if (valid.length > 0) {
-            // Ensure flagship Bengal TV, American news streams, and rights metadata stay synced
+            // Ensure flagship Bengal TV, preloaded networks, and rights metadata stay synced while merging new channels
             const preloadedById = new Map(PRELOADED_IPTV_CHANNELS.map((p) => [p.id, p]));
-            return valid.map((ch: BroadcastItem) => {
+            const hydrated = valid.map((ch: BroadcastItem) => {
               const target =
                 ch.id === 'ch-abp-ananda-live' || ch.id === 'ch-kolkata-tv'
                   ? PRELOADED_IPTV_CHANNELS[1]
@@ -111,9 +111,21 @@ export default function App() {
               const withRights: BroadcastItem = {
                 ...target,
                 title: fallback?.title || target.title,
+                category: fallback?.category || target.category,
+                categoryLabel: fallback?.categoryLabel || target.categoryLabel,
+                description: fallback?.description || target.description,
                 currentProgramTitle:
                   fallback?.currentProgramTitle || target.currentProgramTitle,
                 logoUrl: fallback?.logoUrl || target.logoUrl,
+                streamType: fallback?.streamType || target.streamType,
+                videoUrl: fallback?.videoUrl || target.videoUrl,
+                hlsUrl: fallback?.hlsUrl ?? target.hlsUrl,
+                backupStreams: fallback?.backupStreams ?? target.backupStreams,
+                youtubeId: fallback?.youtubeId ?? target.youtubeId,
+                backupYoutubeIds: fallback?.backupYoutubeIds ?? target.backupYoutubeIds,
+                youtubeChannelId: fallback?.youtubeChannelId ?? target.youtubeChannelId,
+                classificationTaxonomy:
+                  fallback?.classificationTaxonomy || target.classificationTaxonomy,
                 rightsHolder:
                   target.rightsHolder !== undefined
                     ? target.rightsHolder
@@ -141,6 +153,12 @@ export default function App() {
               }
               return withRights;
             });
+
+            const existingIds = new Set(hydrated.map((item) => item.id));
+            const newlyAddedPreloaded = PRELOADED_IPTV_CHANNELS.filter(
+              (preloaded) => !existingIds.has(preloaded.id)
+            );
+            return [...hydrated, ...newlyAddedPreloaded];
           }
         }
       }
@@ -426,12 +444,21 @@ export default function App() {
     (itemId: string, approvedLicenceType: LicenceType) => {
       if (userRole !== 'editor' && userRole !== 'admin') return;
 
-      if (currentUser) {
-        approveRightsLedgerEntry(itemId, approvedLicenceType).catch(() => {});
-      }
-
-      const matchedLocal = localStudioSubmissions.find((s) => s.id === itemId);
+      const matchedLocal =
+        localStudioSubmissions.find((s) => s.id === itemId) ||
+        baseChannels.find((s) => s.id === itemId);
       const matchedOverride = rightsOverrides[itemId];
+
+      if (currentUser) {
+        approveRightsLedgerEntry(itemId, approvedLicenceType, {
+          authorId: currentUser.uid,
+          title: matchedLocal?.title,
+          rightsHolder: matchedOverride?.rightsHolder || matchedLocal?.rightsHolder,
+          licenceUrl: matchedOverride?.licenceUrl || matchedLocal?.licenceUrl,
+          territory: matchedOverride?.territory || matchedLocal?.territory,
+          expiry: matchedOverride?.expiry || matchedLocal?.expiry,
+        }).catch(() => {});
+      }
 
       setRightsOverrides((prev) => {
         const existing = prev[itemId] || {};
@@ -477,7 +504,7 @@ export default function App() {
         note: `Approved requested ${approvedLicenceType} licence for public broadcast.`,
       });
     },
-    [userRole, currentUser, localStudioSubmissions, rightsOverrides, appendAuditEntry]
+    [userRole, currentUser, localStudioSubmissions, baseChannels, rightsOverrides, appendAuditEntry]
   );
 
   const handleUpdateRightsItem = useCallback(
@@ -629,7 +656,11 @@ export default function App() {
     }
     if (
       fresh !== activeChannel &&
-      (fresh.youtubeId !== activeChannel.youtubeId ||
+      (fresh.title !== activeChannel.title ||
+        fresh.logoUrl !== activeChannel.logoUrl ||
+        fresh.currentProgramTitle !== activeChannel.currentProgramTitle ||
+        fresh.streamType !== activeChannel.streamType ||
+        fresh.youtubeId !== activeChannel.youtubeId ||
         fresh.youtubeChannelId !== activeChannel.youtubeChannelId ||
         fresh.videoUrl !== activeChannel.videoUrl ||
         fresh.hlsUrl !== activeChannel.hlsUrl)
@@ -691,38 +722,33 @@ export default function App() {
       {/* 1. STRICT 3-ZONE APPLE EDITORIAL TOP BAR                       */}
       {/* ============================================================== */}
       <header
-        className={`backdrop-blur-xl border-b sticky top-0 z-40 px-4 sm:px-8 h-[60px] flex items-center justify-between gap-6 transition-colors duration-200 ${
+        className={`backdrop-blur-xl border-b sticky top-0 z-40 px-4 sm:px-8 h-[64px] flex items-center justify-between gap-6 transition-colors duration-200 ${
           activeTab === 'tv'
             ? 'bg-[#0A0A0C]/95 border-[#1F1F24] text-white'
             : 'bg-white/90 border-[#E5E5EA] text-[#1D1D1F]'
         }`}
       >
-        {/* Zone 1: Official Bengal TV Brand Lockup */}
+        {/* Zone 1: Official Bengal TV Emblem */}
         <button
           type="button"
           onClick={() => setActiveTab('tv')}
-          className="flex items-center gap-2.5 cursor-pointer shrink-0 whitespace-nowrap text-left"
+          aria-label="Bengal TV Home"
+          title="Bengal TV"
+          className="flex items-center justify-center cursor-pointer shrink-0 group"
         >
           <span
-            className={`w-9 h-9 rounded-full overflow-hidden shrink-0 border ${
+            className={`w-11 h-11 rounded-full overflow-hidden shrink-0 transition-transform duration-200 group-hover:scale-105 ${
               activeTab === 'tv'
-                ? 'border-white/15 bg-[#0A0A0C]'
-                : 'border-[#E5E5EA] bg-[#0A0A0C]'
+                ? 'ring-1 ring-white/25 shadow-[0_2px_12px_rgba(0,0,0,0.6)]'
+                : 'ring-1 ring-black/10 shadow-sm'
             }`}
           >
             <img
               src={BENGAL_TV_OFFICIAL_LOGO}
               alt="Bengal TV"
               referrerPolicy="no-referrer"
-              className="w-full h-full object-cover scale-[1.08]"
+              className="w-full h-full object-cover scale-[1.04]"
             />
-          </span>
-          <span
-            className={`font-extrabold text-base sm:text-lg tracking-tight whitespace-nowrap ${
-              activeTab === 'tv' ? 'text-white' : 'text-[#1D1D1F]'
-            }`}
-          >
-            Bengal TV
           </span>
         </button>
 
@@ -817,7 +843,7 @@ export default function App() {
           <button
             type="button"
             onClick={() => setIsCloudflareModalOpen(true)}
-            className={`px-3 py-1.5 border font-semibold rounded-xl text-xs flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap shrink-0 shadow-2xs ${
+            className={`px-3.5 py-1.5 border font-semibold rounded-full text-xs flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap shrink-0 shadow-2xs ${
               activeTab === 'tv'
                 ? 'bg-[#18181E] hover:bg-[#222228] border-[#2A2A32] text-white'
                 : 'bg-[#F5F5F7] hover:bg-[#E5E5EA] border-[#E5E5EA] text-[#1D1D1F]'
@@ -831,7 +857,7 @@ export default function App() {
           <button
             type="button"
             onClick={() => setActiveTab('studio')}
-            className={`px-3.5 py-1.5 font-semibold rounded-xl text-xs flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
+            className={`px-4 py-1.5 font-semibold rounded-full text-xs flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
               activeTab === 'tv'
                 ? 'bg-[#0066CC] hover:bg-[#0077ED] text-white shadow-2xs'
                 : 'bg-[#1D1D1F] hover:bg-[#333336] text-white'
