@@ -398,11 +398,28 @@ async function validateExternalHttpsUrl(rawUrl: string): Promise<ValidatedHttpsT
 }
 
 const MAX_M3U_PROXY_BYTES = 2 * 1024 * 1024; // 2 MB cap
+const MAX_HLS_PROXY_BYTES = 12 * 1024 * 1024; // 12 MB cap per playlist/segment
 const MAX_REDIRECT_HOPS = 3;
 
-function pinnedHttpsGet(
-  target: ValidatedHttpsTarget
-): Promise<{ status: number; headers: http.IncomingHttpHeaders; bodyText: string }> {
+function pinnedHttpsRequest(options: {
+  target: ValidatedHttpsTarget;
+  method?: 'GET' | 'HEAD';
+  maxBytes?: number;
+  timeoutMs?: number;
+  abortOnHeaders?: boolean;
+}): Promise<{
+  status: number;
+  headers: http.IncomingHttpHeaders;
+  bodyBuffer: Buffer;
+}> {
+  const {
+    target,
+    method = 'GET',
+    maxBytes = MAX_M3U_PROXY_BYTES,
+    timeoutMs = 10000,
+    abortOnHeaders = false,
+  } = options;
+
   return new Promise((resolve, reject) => {
     const req = https.request(
       {
@@ -410,29 +427,46 @@ function pinnedHttpsGet(
         hostname: target.url.hostname,
         port: target.url.port ? Number(target.url.port) : 443,
         path: `${target.url.pathname}${target.url.search}`,
-        method: 'GET',
+        method,
         servername: net.isIP(target.url.hostname) ? undefined : target.url.hostname,
-        lookup: (_hostname, _opts, cb) => {
+        lookup: (_hostname, opts, cb) => {
+          if (typeof opts === 'function') {
+            (opts as unknown as (err: NodeJS.ErrnoException | null, address: string, family: number) => void)(
+              null,
+              target.pinnedIp,
+              target.family
+            );
+            return;
+          }
+          if (opts && opts.all) {
+            (
+              cb as unknown as (
+                err: NodeJS.ErrnoException | null,
+                addresses: Array<{ address: string; family: number }>
+              ) => void
+            )(null, [{ address: target.pinnedIp, family: target.family }]);
+            return;
+          }
           cb(null, target.pinnedIp, target.family);
         },
         headers: {
-          'User-Agent': 'BengalTV-M3U-Ingest/2.0',
-          Accept: 'application/vnd.apple.mpegurl, audio/mpegurl, text/plain, */*',
+          'User-Agent': 'BengalTV-Media-Relay/2.0',
+          Accept: '*/*',
         },
-        timeout: 10000,
+        timeout: timeoutMs,
       },
       (res) => {
         const status = res.statusCode || 502;
-        if (status >= 300 && status < 400) {
-          res.resume();
-          resolve({ status, headers: res.headers, bodyText: '' });
+        if (method === 'HEAD' || abortOnHeaders || (status >= 300 && status < 400)) {
+          res.destroy();
+          resolve({ status, headers: res.headers, bodyBuffer: Buffer.alloc(0) });
           return;
         }
 
         const declaredLength = Number(res.headers['content-length'] || '0');
-        if (declaredLength > MAX_M3U_PROXY_BYTES) {
+        if (declaredLength > maxBytes) {
           res.destroy();
-          reject(new Error('Remote playlist exceeds maximum 2 MB size limit.'));
+          reject(new Error(`Upstream resource exceeds maximum ${Math.round(maxBytes / (1024 * 1024))} MB size limit.`));
           return;
         }
 
@@ -443,10 +477,10 @@ function pinnedHttpsGet(
         res.on('data', (chunk: Buffer) => {
           if (settled) return;
           totalBytes += chunk.byteLength;
-          if (totalBytes > MAX_M3U_PROXY_BYTES) {
+          if (totalBytes > maxBytes) {
             settled = true;
             res.destroy();
-            reject(new Error('Remote playlist exceeds maximum 2 MB size limit.'));
+            reject(new Error(`Upstream resource exceeds maximum ${Math.round(maxBytes / (1024 * 1024))} MB size limit.`));
             return;
           }
           chunks.push(chunk);
@@ -458,7 +492,7 @@ function pinnedHttpsGet(
           resolve({
             status,
             headers: res.headers,
-            bodyText: Buffer.concat(chunks).toString('utf8'),
+            bodyBuffer: Buffer.concat(chunks),
           });
         });
 
@@ -472,24 +506,38 @@ function pinnedHttpsGet(
     );
 
     req.on('timeout', () => {
-      req.destroy(new Error('Upstream M3U request timed out.'));
+      req.destroy(new Error('Upstream request timed out.'));
     });
     req.on('error', reject);
     req.end();
   });
 }
 
-async function safeFetchExternalM3u(initialUrl: string): Promise<string> {
+async function safeFetchExternalBinary(
+  initialUrl: string,
+  maxBytes: number,
+  timeoutMs: number = 10000
+): Promise<{
+  finalUrl: URL;
+  status: number;
+  contentType: string;
+  bodyBuffer: Buffer;
+}> {
   let currentTarget = await validateExternalHttpsUrl(initialUrl);
 
   for (let hop = 0; hop <= MAX_REDIRECT_HOPS; hop++) {
-    const upstream = await pinnedHttpsGet(currentTarget);
+    const upstream = await pinnedHttpsRequest({
+      target: currentTarget,
+      method: 'GET',
+      maxBytes,
+      timeoutMs,
+    });
 
     if (upstream.status >= 300 && upstream.status < 400) {
       const locationHeader = upstream.headers.location;
       const location = Array.isArray(locationHeader) ? locationHeader[0] : locationHeader;
       if (!location || hop === MAX_REDIRECT_HOPS) {
-        throw new Error('Upstream playlist redirect rejected or exceeded maximum hops.');
+        throw new Error('Upstream redirect rejected or exceeded maximum hops.');
       }
       const nextResolved = new URL(location, currentTarget.url).toString();
       currentTarget = await validateExternalHttpsUrl(nextResolved);
@@ -502,10 +550,113 @@ async function safeFetchExternalM3u(initialUrl: string): Promise<string> {
       throw err;
     }
 
-    return upstream.bodyText;
+    const ctHeader = upstream.headers['content-type'];
+    const contentType = (Array.isArray(ctHeader) ? ctHeader[0] : ctHeader || '')
+      .split(';')[0]
+      .trim()
+      .toLowerCase();
+
+    return {
+      finalUrl: currentTarget.url,
+      status: upstream.status,
+      contentType,
+      bodyBuffer: upstream.bodyBuffer,
+    };
   }
 
-  throw new Error('Unable to fetch remote M3U playlist.');
+  throw new Error('Unable to fetch remote resource.');
+}
+
+async function safeFetchExternalM3u(initialUrl: string): Promise<string> {
+  const res = await safeFetchExternalBinary(initialUrl, MAX_M3U_PROXY_BYTES, 10000);
+  return res.bodyBuffer.toString('utf8');
+}
+
+function isAllowedHlsContentType(contentType: string, targetUrl: URL, bodyBuffer: Buffer): boolean {
+  if (
+    contentType.includes('mpegurl') ||
+    contentType.startsWith('video/') ||
+    contentType.startsWith('audio/') ||
+    contentType === 'application/octet-stream' ||
+    contentType === 'binary/octet-stream' ||
+    contentType === 'application/mp4' ||
+    contentType === 'application/mp2t' ||
+    contentType === 'text/vtt' ||
+    contentType === ''
+  ) {
+    return true;
+  }
+  if (contentType === 'text/plain') {
+    const prefix = bodyBuffer.subarray(0, 64).toString('utf8').replace(/^\uFEFF/, '').trimStart();
+    return prefix.startsWith('#EXTM3U') || /\.m3u8?(\?|$)/i.test(targetUrl.pathname);
+  }
+  return false;
+}
+
+function rewriteHlsManifestUris(manifestText: string, baseUrl: URL): string {
+  const toProxyUrl = (rawUri: string): string => {
+    const trimmed = rawUri.trim();
+    if (!trimmed || trimmed.startsWith('data:') || trimmed.startsWith('blob:')) {
+      return trimmed;
+    }
+    try {
+      const abs = new URL(trimmed, baseUrl);
+      if (abs.protocol !== 'https:') return trimmed;
+      return `/api/hls-proxy?url=${encodeURIComponent(abs.toString())}`;
+    } catch {
+      return trimmed;
+    }
+  };
+
+  return manifestText
+    .replace(/^\uFEFF/, '')
+    .split(/\r?\n/)
+    .map((line) => {
+      const trimmed = line.trim();
+      if (!trimmed) return line;
+      if (trimmed.startsWith('#')) {
+        return line.replace(/URI="([^"]+)"/gi, (_m, uri) => `URI="${toProxyUrl(uri)}"`);
+      }
+      return toProxyUrl(trimmed);
+    })
+    .join('\n');
+}
+
+async function probeStreamHealth(initialUrl: string): Promise<'LIVE' | 'OFFLINE'> {
+  try {
+    let currentTarget = await validateExternalHttpsUrl(initialUrl);
+    for (let hop = 0; hop <= MAX_REDIRECT_HOPS; hop++) {
+      let res = await pinnedHttpsRequest({
+        target: currentTarget,
+        method: 'HEAD',
+        timeoutMs: 3500,
+      });
+
+      if (res.status === 400 || res.status === 403 || res.status === 405 || res.status === 501) {
+        res = await pinnedHttpsRequest({
+          target: currentTarget,
+          method: 'GET',
+          timeoutMs: 3500,
+          abortOnHeaders: true,
+        });
+      }
+
+      if (res.status >= 300 && res.status < 400) {
+        const locationHeader = res.headers.location;
+        const location = Array.isArray(locationHeader) ? locationHeader[0] : locationHeader;
+        if (!location || hop === MAX_REDIRECT_HOPS) return 'OFFLINE';
+        currentTarget = await validateExternalHttpsUrl(
+          new URL(location, currentTarget.url).toString()
+        );
+        continue;
+      }
+
+      return res.status >= 200 && res.status < 400 ? 'LIVE' : 'OFFLINE';
+    }
+  } catch {
+    return 'OFFLINE';
+  }
+  return 'OFFLINE';
 }
 
 function getGenAIClient(): GoogleGenAI {
@@ -543,6 +694,16 @@ async function startServer() {
     windowMs: 5 * 60 * 1000,
     maxRequests: 30,
     label: 'M3U proxy',
+  });
+  const hlsProxyRateLimit = createRateLimiter({
+    windowMs: 60 * 1000,
+    maxRequests: 160,
+    label: 'HLS relay',
+  });
+  const healthCheckRateLimit = createRateLimiter({
+    windowMs: 5 * 60 * 1000,
+    maxRequests: 24,
+    label: 'stream health probe',
   });
 
   // Health probe for Google Cloud Run container liveness/readiness
@@ -819,6 +980,94 @@ Video Source: "${String(sourceUrl).trim().slice(0, 600)}"`;
       }
       res.status(status >= 400 && status < 600 ? status : 502).json({ error: message });
     }
+  });
+
+  // 3b. Hardened Same-Origin HLS Relay Proxy (/api/hls-proxy?url=...)
+  // Enables CORS-safe playback and Web Audio EQ/Booster for valid external HTTPS streams
+  app.get('/api/hls-proxy', hlsProxyRateLimit, async (req: Request, res: Response) => {
+    const targetUrl = String(req.query.url || '').trim();
+    if (!targetUrl) {
+      res.status(400).json({ error: 'Missing stream URL.' });
+      return;
+    }
+
+    try {
+      const upstream = await safeFetchExternalBinary(targetUrl, MAX_HLS_PROXY_BYTES, 9000);
+      if (!isAllowedHlsContentType(upstream.contentType, upstream.finalUrl, upstream.bodyBuffer)) {
+        res.status(415).json({ error: 'Unsupported upstream media content type.' });
+        return;
+      }
+
+      const prefix = upstream.bodyBuffer.subarray(0, 64).toString('utf8').replace(/^\uFEFF/, '').trimStart();
+      const isPlaylist =
+        prefix.startsWith('#EXTM3U') ||
+        upstream.contentType.includes('mpegurl') ||
+        /\.m3u8?(\?|$)/i.test(upstream.finalUrl.pathname);
+
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Cache-Control', 'no-store');
+
+      if (isPlaylist) {
+        const rewritten = rewriteHlsManifestUris(
+          upstream.bodyBuffer.toString('utf8'),
+          upstream.finalUrl
+        );
+        res.setHeader('Content-Type', 'application/vnd.apple.mpegurl; charset=utf-8');
+        res.send(rewritten);
+        return;
+      }
+
+      res.setHeader(
+        'Content-Type',
+        upstream.contentType || 'application/octet-stream'
+      );
+      res.send(upstream.bodyBuffer);
+    } catch (err: unknown) {
+      const status =
+        typeof err === 'object' && err !== null && 'status' in err
+          ? Number((err as { status?: number }).status)
+          : 0;
+      const message = err instanceof Error ? err.message : 'Unable to relay media stream.';
+      if (
+        message.includes('Disallowed') ||
+        message.includes('HTTPS') ||
+        message.includes('restricted') ||
+        message.includes('Invalid URL')
+      ) {
+        res.status(400).json({ error: message });
+        return;
+      }
+      res.status(status >= 400 && status < 600 ? status : 502).json({ error: message });
+    }
+  });
+
+  // 3c. Batch Live Stream Health Probe (/api/stream-health)
+  app.post('/api/stream-health', healthCheckRateLimit, async (req: Request, res: Response) => {
+    const rawUrls: unknown[] = Array.isArray(req.body?.urls) ? req.body.urls : [];
+    const uniqueUrls: string[] = Array.from(
+      new Set<string>(
+        rawUrls
+          .filter(
+            (u: unknown): u is string =>
+              typeof u === 'string' && u.trim().startsWith('https://')
+          )
+          .map((u) => u.trim())
+      )
+    ).slice(0, 24);
+
+    if (uniqueUrls.length === 0) {
+      res.status(400).json({ error: 'Provide at least one HTTPS stream URL.' });
+      return;
+    }
+
+    const entries = await Promise.all(
+      uniqueUrls.map(async (url: string) => {
+        const status = await probeStreamHealth(url);
+        return [url, status] as const;
+      })
+    );
+
+    res.json({ results: Object.fromEntries(entries) });
   });
 
   // 4. Frontend Serving (Vite Dev Middleware vs Production Static Bundle)

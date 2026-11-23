@@ -17,9 +17,23 @@ import {
   Headphones,
   Activity,
   Languages,
+  AudioWaveform,
+  Shield,
 } from 'lucide-react';
 import { BroadcastItem } from '../types/broadcast';
 import ChannelLogoAvatar from './ChannelLogoAvatar';
+
+export type AudioEqPreset = 'STANDARD' | 'VOICE_CLARITY' | 'NIGHT_MODE';
+
+const connectedAudioGraphs = new WeakMap<
+  HTMLVideoElement,
+  {
+    ctx: AudioContext;
+    gainNode: GainNode;
+    filterNode: BiquadFilterNode;
+    compressorNode: DynamicsCompressorNode;
+  }
+>();
 
 interface UniversalVideoPlayerProps {
   channel: BroadcastItem;
@@ -85,6 +99,10 @@ export default function UniversalVideoPlayer({
   const [showSourceMenu, setShowSourceMenu] = useState<boolean>(false);
   const [showQualityMenu, setShowQualityMenu] = useState<boolean>(false);
   const [showStatsPopover, setShowStatsPopover] = useState<boolean>(false);
+  const [showAudioMenu, setShowAudioMenu] = useState<boolean>(false);
+  const [audioBoostGain, setAudioBoostGain] = useState<number>(1);
+  const [eqPreset, setEqPreset] = useState<AudioEqPreset>('STANDARD');
+  const [useCorsRelay, setUseCorsRelay] = useState<boolean>(false);
   const [doubleTapFeedback, setDoubleTapFeedback] = useState<'left' | 'right' | null>(null);
   const [refreshKey, setRefreshKey] = useState<number>(0);
   const [syncFeedback, setSyncFeedback] = useState<string | null>(null);
@@ -251,6 +269,19 @@ export default function UniversalVideoPlayer({
       });
     }
 
+    // 4b. Same-origin HLS Relay Proxy failover for CORS-restricted public streams
+    const firstHttpsHls = list.find(
+      (c) => c.type === 'hls' && c.url.startsWith('https://')
+    );
+    if (firstHttpsHls) {
+      addUnique({
+        label: `Feed ${list.length + 1} · Bengal TV Proxy Relay`,
+        url: `/api/hls-proxy?url=${encodeURIComponent(firstHttpsHls.url)}`,
+        type: 'hls',
+        isLiveFeed: true,
+      });
+    }
+
     // 5. Studio Standby Canvas if all external networks are unreachable
     if (list.length === 0) {
       list.push({
@@ -281,6 +312,8 @@ export default function UniversalVideoPlayer({
     setIsLoading(true);
     setShowSourceMenu(false);
     setShowQualityMenu(false);
+    setShowAudioMenu(false);
+    setUseCorsRelay(false);
     setHlsLevels([]);
     setSelectedQuality(-1);
     setActiveAutoLevel(-1);
@@ -289,6 +322,21 @@ export default function UniversalVideoPlayer({
     setStreamStats({ resolution: 'Auto', bitrateKbps: 0, latencySec: 0 });
     recoveryRef.current = { networkRetries: 0, mediaRetries: 0 };
   }, [channel.id, channel.videoUrl]);
+
+  const needsAudioProcessing = audioBoostGain > 1.01 || eqPreset !== 'STANDARD';
+  const resolvedMediaUrl = React.useMemo(() => {
+    if (
+      currentCandidate.type === 'hls' &&
+      currentCandidate.url.startsWith('https://') &&
+      (useCorsRelay || needsAudioProcessing)
+    ) {
+      return `/api/hls-proxy?url=${encodeURIComponent(currentCandidate.url)}`;
+    }
+    return currentCandidate.url;
+  }, [currentCandidate.type, currentCandidate.url, useCorsRelay, needsAudioProcessing]);
+
+  const isSameOriginMedia =
+    resolvedMediaUrl.startsWith('/uploads/') || resolvedMediaUrl.startsWith('/api/hls-proxy');
 
   useEffect(() => {
     recoveryRef.current = { networkRetries: 0, mediaRetries: 0 };
@@ -438,7 +486,7 @@ export default function UniversalVideoPlayer({
       });
       hlsRef.current = hls;
 
-      hls.loadSource(currentCandidate.url);
+      hls.loadSource(resolvedMediaUrl);
       hls.attachMedia(video);
 
       hls.on(Hls.Events.MANIFEST_PARSED, (_evt, data) => {
@@ -514,7 +562,7 @@ export default function UniversalVideoPlayer({
         handleNextCandidate();
       });
     } else {
-      video.src = currentCandidate.url;
+      video.src = resolvedMediaUrl;
       video.onloadeddata = () => {
         if (cancelled) return;
         setIsLoading(false);
@@ -538,7 +586,88 @@ export default function UniversalVideoPlayer({
         hlsRef.current = null;
       }
     };
-  }, [currentCandidate.url, currentCandidate.type, handleNextCandidate, refreshKey]);
+  }, [resolvedMediaUrl, currentCandidate.type, handleNextCandidate, refreshKey]);
+
+  const resumeConnectedAudio = useCallback(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    const graph = connectedAudioGraphs.get(video);
+    if (graph && graph.ctx.state === 'suspended') {
+      graph.ctx.resume().catch(() => {});
+    }
+  }, []);
+
+  // Web Audio API Equalizer & 200% Volume Booster (CORS-safe same-origin streams)
+  useEffect(() => {
+    const video = videoRef.current;
+    if (
+      !video ||
+      !isSameOriginMedia ||
+      (currentCandidate.type !== 'hls' && currentCandidate.type !== 'direct')
+    ) {
+      return;
+    }
+
+    const existing = connectedAudioGraphs.get(video);
+    if (!existing && !needsAudioProcessing) return;
+
+    try {
+      let graph = existing;
+      if (!graph) {
+        const AudioCtx =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const source = ctx.createMediaElementSource(video);
+        const filterNode = ctx.createBiquadFilter();
+        const compressorNode = ctx.createDynamicsCompressor();
+        const gainNode = ctx.createGain();
+        source.connect(filterNode);
+        filterNode.connect(compressorNode);
+        compressorNode.connect(gainNode);
+        gainNode.connect(ctx.destination);
+        graph = { ctx, gainNode, filterNode, compressorNode };
+        connectedAudioGraphs.set(video, graph);
+      }
+
+      if (graph.ctx.state === 'suspended' && !isMuted) {
+        graph.ctx.resume().catch(() => {});
+      }
+
+      graph.gainNode.gain.setTargetAtTime(audioBoostGain, graph.ctx.currentTime, 0.05);
+
+      if (eqPreset === 'VOICE_CLARITY') {
+        graph.filterNode.type = 'peaking';
+        graph.filterNode.frequency.setTargetAtTime(2200, graph.ctx.currentTime, 0.05);
+        graph.filterNode.Q.setTargetAtTime(1.1, graph.ctx.currentTime, 0.05);
+        graph.filterNode.gain.setTargetAtTime(6.5, graph.ctx.currentTime, 0.05);
+        graph.compressorNode.threshold.setTargetAtTime(-16, graph.ctx.currentTime, 0.05);
+        graph.compressorNode.ratio.setTargetAtTime(3, graph.ctx.currentTime, 0.05);
+      } else if (eqPreset === 'NIGHT_MODE') {
+        graph.filterNode.type = 'lowshelf';
+        graph.filterNode.frequency.setTargetAtTime(160, graph.ctx.currentTime, 0.05);
+        graph.filterNode.gain.setTargetAtTime(-5, graph.ctx.currentTime, 0.05);
+        graph.compressorNode.threshold.setTargetAtTime(-28, graph.ctx.currentTime, 0.05);
+        graph.compressorNode.ratio.setTargetAtTime(8, graph.ctx.currentTime, 0.05);
+      } else {
+        graph.filterNode.type = 'peaking';
+        graph.filterNode.gain.setTargetAtTime(0, graph.ctx.currentTime, 0.05);
+        graph.compressorNode.threshold.setTargetAtTime(-4, graph.ctx.currentTime, 0.05);
+        graph.compressorNode.ratio.setTargetAtTime(1.2, graph.ctx.currentTime, 0.05);
+      }
+    } catch {
+      // Fail gracefully if browser AudioContext is restricted
+    }
+  }, [
+    isSameOriginMedia,
+    currentCandidate.type,
+    needsAudioProcessing,
+    audioBoostGain,
+    eqPreset,
+    isMuted,
+    resolvedMediaUrl,
+  ]);
 
   // Apply adaptive quality or Data Saver level selection
   const handleSelectQuality = useCallback((levelIndex: number) => {
@@ -780,6 +909,7 @@ export default function UniversalVideoPlayer({
 
   const handlePlayerContainerClick = () => {
     triggerOsd();
+    resumeConnectedAudio();
     if (isMuted) {
       onToggleMute();
     }
@@ -829,7 +959,8 @@ export default function UniversalVideoPlayer({
       {(currentCandidate.type === 'hls' || currentCandidate.type === 'direct') && (
         <video
           ref={videoRef}
-          key={`video-${channel.id}-${currentCandidate.url}-${refreshKey}`}
+          key={`video-${channel.id}-${isSameOriginMedia ? 'proxy' : 'ext'}-${refreshKey}`}
+          crossOrigin={isSameOriginMedia ? 'anonymous' : undefined}
           playsInline
           autoPlay
           muted={isMuted}
@@ -944,6 +1075,7 @@ export default function UniversalVideoPlayer({
                   setShowSourceMenu((prev) => !prev);
                   setShowQualityMenu(false);
                   setShowStatsPopover(false);
+                  setShowAudioMenu(false);
                 }}
                 className="px-3 py-1 bg-black/65 hover:bg-black/85 backdrop-blur-md border border-white/15 rounded-full text-[11px] font-medium text-white flex items-center gap-1.5 cursor-pointer shadow-lg whitespace-nowrap transition-colors"
               >
@@ -1004,6 +1136,7 @@ export default function UniversalVideoPlayer({
                   setShowQualityMenu((prev) => !prev);
                   setShowSourceMenu(false);
                   setShowStatsPopover(false);
+                  setShowAudioMenu(false);
                 }}
                 className="px-3 py-1 bg-black/65 hover:bg-black/85 backdrop-blur-md border border-white/15 rounded-full text-[11px] font-medium text-white flex items-center gap-1.5 cursor-pointer shadow-lg whitespace-nowrap transition-colors"
                 title="Video Quality & Audio Track"
@@ -1100,10 +1233,139 @@ export default function UniversalVideoPlayer({
         </div>
 
         <div className="flex items-center gap-1.5 relative">
+          {/* Audio Booster 200%, Equalizer & Proxy Relay */}
+          <button
+            type="button"
+            onClick={() => {
+              setShowAudioMenu((prev) => !prev);
+              setShowStatsPopover(false);
+              setShowSourceMenu(false);
+              setShowQualityMenu(false);
+            }}
+            className={`px-2.5 py-1.5 rounded-full border border-white/15 backdrop-blur-md cursor-pointer shadow-lg transition-colors flex items-center gap-1 text-[11px] font-semibold ${
+              showAudioMenu || needsAudioProcessing || useCorsRelay
+                ? 'bg-[#0066CC] text-white'
+                : 'bg-black/65 hover:bg-black/85 text-white'
+            }`}
+            title="200% Volume Booster, Equalizer & Relay Proxy"
+          >
+            <AudioWaveform size={13} />
+            <span className="hidden sm:inline font-mono tabular-nums">
+              {Math.round(audioBoostGain * 100)}%
+            </span>
+          </button>
+
+          {showAudioMenu && (
+            <div className="absolute right-0 top-full mt-2 w-64 bg-[#141418]/95 border border-white/15 rounded-2xl shadow-2xl p-3.5 z-50 text-xs backdrop-blur-xl space-y-3 text-white">
+              <div className="flex items-center justify-between pb-1.5 border-b border-white/10">
+                <span className="font-bold">Audio Booster & EQ</span>
+                <span className="font-mono text-[#30D158] font-bold">
+                  {Math.round(audioBoostGain * 100)}%
+                </span>
+              </div>
+
+              {currentCandidate.type === 'hls' || currentCandidate.type === 'direct' ? (
+                <>
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between text-[11px] text-[#8E8E93]">
+                      <span>Volume Boost</span>
+                      <span className="font-mono">100% – 200%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min="1"
+                      max="2"
+                      step="0.1"
+                      value={audioBoostGain}
+                      onChange={(e) => {
+                        const val = Number(e.target.value);
+                        if (val > 1.01 && currentCandidate.type === 'hls' && currentCandidate.url.startsWith('https://')) {
+                          setUseCorsRelay(true);
+                        }
+                        setAudioBoostGain(val);
+                        resumeConnectedAudio();
+                      }}
+                      className="w-full accent-[#0066CC] cursor-pointer"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <div className="text-[10px] uppercase tracking-wider text-[#8E8E93] font-semibold">
+                      Equalizer Preset
+                    </div>
+                    <div className="grid grid-cols-3 gap-1">
+                      {[
+                        { id: 'STANDARD' as const, label: 'Standard' },
+                        { id: 'VOICE_CLARITY' as const, label: 'Voice' },
+                        { id: 'NIGHT_MODE' as const, label: 'Night' },
+                      ].map((preset) => (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          onClick={() => {
+                            if (
+                              preset.id !== 'STANDARD' &&
+                              currentCandidate.type === 'hls' &&
+                              currentCandidate.url.startsWith('https://')
+                            ) {
+                              setUseCorsRelay(true);
+                            }
+                            setEqPreset(preset.id);
+                            resumeConnectedAudio();
+                          }}
+                          className={`py-1.5 px-2 rounded-full text-[11px] font-semibold cursor-pointer transition-colors ${
+                            eqPreset === preset.id
+                              ? 'bg-[#0066CC] text-white'
+                              : 'bg-white/10 text-[#AEAEB2] hover:text-white'
+                          }`}
+                        >
+                          {preset.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {currentCandidate.type === 'hls' && (
+                    currentCandidate.url.startsWith('https://') ? (
+                      <button
+                        type="button"
+                        onClick={() => setUseCorsRelay((prev) => !prev)}
+                        className={`w-full py-2 px-3 rounded-full border text-[11px] font-semibold flex items-center justify-between cursor-pointer transition-colors ${
+                          useCorsRelay || needsAudioProcessing
+                            ? 'bg-[#0066CC]/20 border-[#3390EC]/60 text-[#3898FF]'
+                            : 'bg-white/5 border-white/10 text-[#AEAEB2] hover:text-white'
+                        }`}
+                      >
+                        <span className="flex items-center gap-1.5">
+                          <Shield size={12} />
+                          <span>Bengal TV Stream Relay</span>
+                        </span>
+                        <span>{useCorsRelay || needsAudioProcessing ? 'ON' : 'OFF'}</span>
+                      </button>
+                    ) : (
+                      <div className="w-full py-2 px-3 rounded-full border bg-[#0066CC]/20 border-[#3390EC]/60 text-[#3898FF] text-[11px] font-semibold flex items-center justify-between">
+                        <span className="flex items-center gap-1.5">
+                          <Shield size={12} />
+                          <span>Bengal TV Stream Relay</span>
+                        </span>
+                        <span>ACTIVE</span>
+                      </div>
+                    )
+                  )}
+                </>
+              ) : (
+                <p className="text-[11px] text-[#AEAEB2] leading-relaxed">
+                  200% Volume Boost &amp; Voice Equalizer apply to direct and HLS TV streams. YouTube feeds use the player&apos;s native volume control.
+                </p>
+              )}
+            </div>
+          )}
+
           <button
             type="button"
             onClick={() => {
               setShowStatsPopover((prev) => !prev);
+              setShowAudioMenu(false);
               setShowSourceMenu(false);
               setShowQualityMenu(false);
             }}
@@ -1144,9 +1406,9 @@ export default function UniversalVideoPlayer({
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[#8E8E93]">Mode</span>
-                <span className="font-semibold text-[#3898FF]">
-                  {isAudioOnly ? 'Audio Radio' : 'Video + Audio'}
+                <span className="text-[#8E8E93]">Relay Proxy</span>
+                <span className="font-semibold text-[#30D158]">
+                  {isSameOriginMedia ? 'Active' : 'Direct'}
                 </span>
               </div>
             </div>
@@ -1181,7 +1443,10 @@ export default function UniversalVideoPlayer({
 
           <button
             type="button"
-            onClick={onToggleMute}
+            onClick={() => {
+              resumeConnectedAudio();
+              onToggleMute();
+            }}
             className="p-2 bg-black/65 hover:bg-black/85 text-white rounded-full border border-white/15 backdrop-blur-md cursor-pointer shadow-lg transition-colors"
             title={isMuted ? 'Unmute Audio' : 'Mute Audio'}
           >

@@ -1,11 +1,22 @@
 import { useState } from 'react';
-import { Layers, Search, X, Play } from 'lucide-react';
+import { Layers, Search, X, Play, Bell, BellRing } from 'lucide-react';
 import { BroadcastItem } from '../types/broadcast';
 import ChannelLogoAvatar from './ChannelLogoAvatar';
+
+export interface ProgramReminder {
+  id: string;
+  channelId: string;
+  channelTitle: string;
+  programTitle: string;
+  triggerAtMs: number;
+  timeLabel: string;
+}
 
 interface EpgGridProps {
   channels: BroadcastItem[];
   activeChannel: BroadcastItem;
+  reminders?: ProgramReminder[];
+  onToggleReminder?: (reminder: ProgramReminder) => void;
   onSelectChannel: (channel: BroadcastItem) => void;
   onClose: () => void;
 }
@@ -25,6 +36,8 @@ const EPG_FILTER_TABS = [
 export default function EpgGrid({
   channels,
   activeChannel,
+  reminders = [],
+  onToggleReminder,
   onSelectChannel,
   onClose,
 }: EpgGridProps) {
@@ -205,9 +218,47 @@ export default function EpgGrid({
                             </p>
                           </div>
 
-                          <div className="mt-2.5 pt-2 border-t border-[#E5E5EA] flex items-center justify-between text-[10px] text-[#86868B] font-mono tabular-nums">
-                            <span>{prog.durationMinutes} min</span>
-                            <span>Rated {prog.rating || 'ALL'}</span>
+                          <div className="mt-2.5 pt-2 border-t border-[#E5E5EA] flex items-center justify-between text-[10px] text-[#86868B] font-mono tabular-nums gap-2">
+                            <span>
+                              {prog.durationMinutes} min · {prog.rating || 'ALL'}
+                            </span>
+                            {onToggleReminder && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const remId = `${channel.id}::${prog.id || prog.title}`;
+                                  onToggleReminder({
+                                    id: remId,
+                                    channelId: channel.id,
+                                    channelTitle: channel.title,
+                                    programTitle: prog.title,
+                                    triggerAtMs: Date.now() + (prog.isCurrent ? 15_000 : 10 * 60_000),
+                                    timeLabel: `${prog.startTime} – ${prog.endTime}`,
+                                  });
+                                }}
+                                className={`px-2.5 py-1 rounded-full font-sans font-semibold flex items-center gap-1 cursor-pointer transition-colors ${
+                                  reminders.some(
+                                    (r) => r.id === `${channel.id}::${prog.id || prog.title}`
+                                  )
+                                    ? 'bg-[#0066CC] text-white'
+                                    : 'bg-white border border-[#D2D2D7] text-[#1D1D1F] hover:border-[#0066CC] hover:text-[#0066CC]'
+                                }`}
+                              >
+                                {reminders.some(
+                                  (r) => r.id === `${channel.id}::${prog.id || prog.title}`
+                                ) ? (
+                                  <>
+                                    <BellRing size={11} />
+                                    <span>Set</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Bell size={11} />
+                                    <span>Remind</span>
+                                  </>
+                                )}
+                              </button>
+                            )}
                           </div>
                         </div>
                       ))}

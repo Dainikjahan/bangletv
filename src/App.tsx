@@ -1,6 +1,6 @@
-import { useState, useEffect, useMemo, useCallback, lazy, Suspense } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef, lazy, Suspense } from 'react';
 import type { User } from 'firebase/auth';
-import { Tv, Layers, Upload, Scale, UserCheck, Cloud, Globe } from 'lucide-react';
+import { Tv, Layers, Upload, Scale, UserCheck, Cloud, Globe, BellRing, X } from 'lucide-react';
 
 import {
   BroadcastItem,
@@ -38,6 +38,7 @@ import {
   type BroadcastRightsSubmission,
 } from './utils/broadcastMapper';
 import type { RightsLedgerUpdatePayload } from './components/RightsLedger';
+import type { ProgramReminder } from './components/EpgGrid';
 
 const EpgGrid = lazy(() => import('./components/EpgGrid'));
 const M3uXmltvManager = lazy(() => import('./components/M3uXmltvManager'));
@@ -47,6 +48,7 @@ const RightsLedger = lazy(() => import('./components/RightsLedger'));
 const CommunityBroadcastStudio = lazy(
   () => import('./components/CommunityBroadcastStudio')
 );
+const MiniFloatingPlayer = lazy(() => import('./components/MiniFloatingPlayer'));
 
 function SectionLoadingFallback({ label }: { label: string }) {
   return (
@@ -648,14 +650,18 @@ export default function App() {
     } catch {}
   }, []);
 
-  // Support deep-link sharing (?watch=<broadcastId>) for visible public guide channels
+  // Support deep-link sharing (?watch=<broadcastId>) once without overriding later channel switches
+  const consumedWatchIdRef = useRef<string | null>(null);
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const watchId = params.get('watch');
-    if (!watchId) return;
+    if (!watchId || consumedWatchIdRef.current === watchId) return;
     const target = publicGuideChannels.find((c) => c.id === watchId);
-    if (target && activeChannel.id !== target.id) {
-      handleSelectChannel(target);
+    if (target) {
+      consumedWatchIdRef.current = watchId;
+      if (activeChannel.id !== target.id) {
+        handleSelectChannel(target);
+      }
       setActiveTab('tv');
     }
   }, [publicGuideChannels, activeChannel.id, handleSelectChannel]);
@@ -687,6 +693,69 @@ export default function App() {
   const [isEpgModalOpen, setIsEpgModalOpen] = useState<boolean>(false);
   const [isM3uModalOpen, setIsM3uModalOpen] = useState<boolean>(false);
   const [isCloudflareModalOpen, setIsCloudflareModalOpen] = useState<boolean>(false);
+  const [miniPlayerDismissed, setMiniPlayerDismissed] = useState<boolean>(false);
+
+  const [reminders, setReminders] = useState<ProgramReminder[]>(() => {
+    try {
+      const saved = localStorage.getItem('bengaltv_program_reminders_v1');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [activeReminderAlert, setActiveReminderAlert] = useState<ProgramReminder | null>(null);
+
+  useEffect(() => {
+    if (activeTab === 'tv') {
+      setMiniPlayerDismissed(false);
+    }
+  }, [activeTab]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('bengaltv_program_reminders_v1', JSON.stringify(reminders));
+    } catch {}
+  }, [reminders]);
+
+  const handleToggleReminder = useCallback((reminder: ProgramReminder) => {
+    setReminders((prev) => {
+      const exists = prev.some((r) => r.id === reminder.id);
+      if (exists) {
+        return prev.filter((r) => r.id !== reminder.id);
+      }
+      if (
+        typeof Notification !== 'undefined' &&
+        Notification.permission === 'default'
+      ) {
+        Notification.requestPermission().catch(() => {});
+      }
+      return [...prev, reminder];
+    });
+  }, []);
+
+  useEffect(() => {
+    if (reminders.length === 0) return;
+    const checkDueReminders = () => {
+      const now = Date.now();
+      const due = reminders.find((r) => r.triggerAtMs <= now);
+      if (!due) return;
+
+      setActiveReminderAlert(due);
+      setReminders((prev) => prev.filter((r) => r.id !== due.id));
+
+      if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+        try {
+          new Notification(`Bengal TV · ${due.channelTitle}`, {
+            body: `Starting now: ${due.programTitle} (${due.timeLabel})`,
+          });
+        } catch {}
+      }
+    };
+
+    checkDueReminders();
+    const timer = setInterval(checkDueReminders, 5000);
+    return () => clearInterval(timer);
+  }, [reminders]);
 
   const handleImportNewChannels = (
     newChannels: BroadcastItem[],
@@ -1040,6 +1109,8 @@ export default function App() {
           <EpgGrid
             channels={publicGuideChannels}
             activeChannel={activeChannel}
+            reminders={reminders}
+            onToggleReminder={handleToggleReminder}
             onSelectChannel={(ch) => handleSelectChannel(ch)}
             onClose={() => setIsEpgModalOpen(false)}
           />
@@ -1059,6 +1130,69 @@ export default function App() {
         <Suspense fallback={<ModalLoadingFallback />}>
           <TurbiflyDomainHub onClose={() => setIsCloudflareModalOpen(false)} />
         </Suspense>
+      )}
+
+      {activeTab !== 'tv' && !miniPlayerDismissed && (
+        <Suspense fallback={null}>
+          <MiniFloatingPlayer
+            channel={activeChannel}
+            onExpand={() => setActiveTab('tv')}
+            onClose={() => setMiniPlayerDismissed(true)}
+          />
+        </Suspense>
+      )}
+
+      {activeReminderAlert && (
+        <div
+          role="status"
+          className="fixed top-20 right-4 z-50 w-80 max-w-[calc(100vw-2rem)] rounded-2xl bg-[#101C33]/95 backdrop-blur-xl border border-[#3390EC]/60 p-4 text-white shadow-[0_14px_40px_rgba(0,102,204,0.4)] space-y-3"
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-bold text-[#3898FF]">
+              <BellRing size={15} className="animate-bounce" />
+              <span>Program Reminder</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setActiveReminderAlert(null)}
+              className="p-1 rounded-full hover:bg-white/10 text-[#8E8E93] hover:text-white cursor-pointer"
+              aria-label="Dismiss reminder"
+            >
+              <X size={14} />
+            </button>
+          </div>
+          <div>
+            <div className="text-xs font-bold text-white">{activeReminderAlert.programTitle}</div>
+            <div className="text-[11px] text-[#AEAEB2] mt-0.5">
+              {activeReminderAlert.channelTitle} · {activeReminderAlert.timeLabel}
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                const target = publicGuideChannels.find(
+                  (c) => c.id === activeReminderAlert.channelId
+                );
+                if (target) {
+                  handleSelectChannel(target);
+                }
+                setActiveTab('tv');
+                setActiveReminderAlert(null);
+              }}
+              className="flex-1 py-1.5 px-3 rounded-full bg-[#0066CC] hover:bg-[#0A84FF] text-xs font-semibold text-white cursor-pointer transition-colors"
+            >
+              Tune Now
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveReminderAlert(null)}
+              className="py-1.5 px-3 rounded-full bg-white/10 hover:bg-white/20 text-xs font-semibold text-[#E5E5EA] cursor-pointer transition-colors"
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
       )}
 
       <OfflineIndicator />

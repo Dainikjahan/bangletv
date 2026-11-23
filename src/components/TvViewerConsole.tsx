@@ -28,6 +28,12 @@ import {
   ShieldAlert,
   Unlock,
   X,
+  Bookmark,
+  BookmarkCheck,
+  Signal,
+  Copy,
+  Trash2,
+  Check,
 } from 'lucide-react';
 import { BroadcastItem, TimeshiftPolicy } from '../types/broadcast';
 import UniversalVideoPlayer from './UniversalVideoPlayer';
@@ -62,6 +68,15 @@ function isKidsSafeChannel(c: BroadcastItem): boolean {
     c.category === 'EDUCATION' ||
     c.category === 'SCIENCE'
   );
+}
+
+interface ClipBookmark {
+  id: string;
+  channelId: string;
+  channelTitle: string;
+  programTitle: string;
+  offsetSec: number;
+  savedAtIso: string;
 }
 
 interface TvViewerConsoleProps {
@@ -144,6 +159,24 @@ export default function TvViewerConsole({
   const [kidsPinModalMode, setKidsPinModalMode] = useState<'lock' | 'unlock' | null>(null);
   const [kidsPinInput, setKidsPinInput] = useState<string>('');
   const [kidsPinError, setKidsPinError] = useState<string>('');
+
+  // Live Stream Health Checker
+  const [streamHealth, setStreamHealth] = useState<Record<string, 'LIVE' | 'OFFLINE' | 'CHECKING'>>({});
+  const [isCheckingHealth, setIsCheckingHealth] = useState<boolean>(false);
+  const [hideOfflineChannels, setHideOfflineChannels] = useState<boolean>(false);
+
+  // Instant Clip Bookmarking
+  const [clipBookmarks, setClipBookmarks] = useState<ClipBookmark[]>(() => {
+    try {
+      const saved = localStorage.getItem('bengaltv_clip_bookmarks_v1');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [isBookmarksModalOpen, setIsBookmarksModalOpen] = useState<boolean>(false);
+  const [bookmarkFeedback, setBookmarkFeedback] = useState<boolean>(false);
+  const [copiedBookmarkId, setCopiedBookmarkId] = useState<string | null>(null);
 
   useEffect(() => {
     setDrawerLimit(80);
@@ -282,15 +315,6 @@ export default function TvViewerConsole({
   }, []);
 
   const activeStripRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (activeStripRef.current) {
-      activeStripRef.current.scrollIntoView({
-        behavior: 'smooth',
-        block: 'nearest',
-        inline: 'center',
-      });
-    }
-  }, [activeChannel.id]);
 
   const handleRewind = (seconds: number) => {
     if (!dvrState.isAllowed) return;
@@ -673,8 +697,116 @@ export default function TvViewerConsole({
       (c.location && c.location.toLowerCase().includes(q)) ||
       (c.categoryLabel && c.categoryLabel.toLowerCase().includes(q)) ||
       String(c.channelNumber || '').includes(q);
-    return matchesCat && matchesSearch;
+    const matchesHealth = !hideOfflineChannels || streamHealth[c.id] !== 'OFFLINE';
+    return matchesCat && matchesSearch && matchesHealth;
   });
+
+  const handleCheckStreamHealth = useCallback(async () => {
+    if (isCheckingHealth) return;
+    setIsCheckingHealth(true);
+
+    const targets = filteredChannels.slice(0, 48);
+    const urlToChannelIds = new Map<string, string[]>();
+    const immediateUpdates: Record<string, 'LIVE' | 'OFFLINE' | 'CHECKING'> = {};
+
+    for (const ch of targets) {
+      if (ch.streamType === 'youtube' || ch.youtubeId || ch.youtubeChannelId) {
+        immediateUpdates[ch.id] = 'LIVE';
+        continue;
+      }
+      const probeUrl = ch.hlsUrl || ch.videoUrl;
+      if (probeUrl && probeUrl.startsWith('https://')) {
+        immediateUpdates[ch.id] = 'CHECKING';
+        const existing = urlToChannelIds.get(probeUrl) || [];
+        existing.push(ch.id);
+        urlToChannelIds.set(probeUrl, existing);
+      } else {
+        immediateUpdates[ch.id] = 'OFFLINE';
+      }
+    }
+
+    setStreamHealth((prev) => ({ ...prev, ...immediateUpdates }));
+
+    const allUrls = Array.from(urlToChannelIds.keys()).slice(0, 48);
+    if (allUrls.length === 0) {
+      setIsCheckingHealth(false);
+      return;
+    }
+
+    const batches: string[][] = [];
+    for (let i = 0; i < allUrls.length; i += 24) {
+      batches.push(allUrls.slice(i, i + 24));
+    }
+
+    try {
+      for (const batch of batches) {
+        const resp = await fetch('/api/stream-health', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ urls: batch }),
+        });
+        if (resp.ok) {
+          const data = (await resp.json()) as { results?: Record<string, 'LIVE' | 'OFFLINE'> };
+          const results = data.results || {};
+          const nextUpdates: Record<string, 'LIVE' | 'OFFLINE'> = {};
+          for (const probeUrl of batch) {
+            const ids = urlToChannelIds.get(probeUrl) || [];
+            const status = results[probeUrl] || 'OFFLINE';
+            for (const id of ids) {
+              nextUpdates[id] = status;
+            }
+          }
+          setStreamHealth((prev) => ({ ...prev, ...nextUpdates }));
+        } else {
+          const offlineUpdates: Record<string, 'OFFLINE'> = {};
+          for (const probeUrl of batch) {
+            for (const id of urlToChannelIds.get(probeUrl) || []) {
+              offlineUpdates[id] = 'OFFLINE';
+            }
+          }
+          setStreamHealth((prev) => ({ ...prev, ...offlineUpdates }));
+        }
+      }
+    } catch {
+      const fallbackUpdates: Record<string, 'OFFLINE'> = {};
+      for (const ids of urlToChannelIds.values()) {
+        for (const id of ids) fallbackUpdates[id] = 'OFFLINE';
+      }
+      setStreamHealth((prev) => ({ ...prev, ...fallbackUpdates }));
+    } finally {
+      setIsCheckingHealth(false);
+    }
+  }, [filteredChannels, isCheckingHealth]);
+
+  const handleSaveBookmark = useCallback(() => {
+    const entry: ClipBookmark = {
+      id: `bm-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      channelId: activeChannel.id,
+      channelTitle: activeChannel.title,
+      programTitle: activeChannel.currentProgramTitle || 'Live Broadcast Moment',
+      offsetSec: dvrState.timeshiftOffsetSec,
+      savedAtIso: new Date().toISOString(),
+    };
+    setClipBookmarks((prev) => {
+      const next = [entry, ...prev].slice(0, 40);
+      try {
+        localStorage.setItem('bengaltv_clip_bookmarks_v1', JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+    setBookmarkFeedback(true);
+    setTimeout(() => setBookmarkFeedback(false), 1800);
+  }, [activeChannel, dvrState.timeshiftOffsetSec]);
+
+  const handleDeleteBookmark = useCallback((bookmarkId: string) => {
+    setClipBookmarks((prev) => {
+      const next = prev.filter((b) => b.id !== bookmarkId);
+      try {
+        localStorage.setItem('bengaltv_clip_bookmarks_v1', JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  }, []);
 
   const recentChannels = useMemo(
     () =>
@@ -1021,6 +1153,32 @@ export default function TvViewerConsole({
 
               <button
                 type="button"
+                onClick={handleSaveBookmark}
+                className={`py-2 px-3 border rounded-full text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap shadow-2xs transition-colors ${
+                  bookmarkFeedback
+                    ? 'bg-[#30D158]/20 border-[#30D158]/50 text-[#30D158]'
+                    : 'bg-[#19191F] hover:bg-[#25252D] border-white/10 text-white'
+                }`}
+                title="Bookmark This Broadcast Moment"
+              >
+                {bookmarkFeedback ? <BookmarkCheck size={14} /> : <Bookmark size={14} className="text-[#3898FF]" />}
+                <span className="hidden xl:inline">{bookmarkFeedback ? 'Saved' : 'Bookmark'}</span>
+              </button>
+
+              {clipBookmarks.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setIsBookmarksModalOpen(true)}
+                  className="py-2 px-3 bg-[#19191F] hover:bg-[#25252D] border border-white/10 rounded-full text-xs font-semibold text-white flex items-center gap-1 cursor-pointer whitespace-nowrap shadow-2xs transition-colors"
+                  title="View Saved Broadcast Moments"
+                >
+                  <span className="font-mono text-[#3898FF]">{clipBookmarks.length}</span>
+                  <span className="hidden xl:inline">Moments</span>
+                </button>
+              )}
+
+              <button
+                type="button"
                 onClick={() => setIsDrawerOpen(!isDrawerOpen)}
                 className={`py-2 px-4 rounded-full text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap shadow-2xs transition-colors ${
                   isDrawerOpen
@@ -1129,7 +1287,7 @@ export default function TvViewerConsole({
 
         {/* Channel Grid / Horizontal Strip */}
         <div className="space-y-3">
-          <div className="flex items-center justify-between text-xs text-[#8E8E93]">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#8E8E93]">
             <div className="font-semibold text-white">
               Verified Broadcast Lineup ·{' '}
               <span className="font-mono tabular-nums text-[#8E8E93]">
@@ -1137,7 +1295,33 @@ export default function TvViewerConsole({
               </span>
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={handleCheckStreamHealth}
+                disabled={isCheckingHealth}
+                className="px-3 py-1 rounded-full bg-[#15151C] hover:bg-[#1E1E28] border border-white/10 text-[#3898FF] font-semibold cursor-pointer whitespace-nowrap flex items-center gap-1.5 disabled:opacity-60 transition-colors"
+                title="Test live feed availability across visible channels"
+              >
+                <Signal size={12} className={isCheckingHealth ? 'animate-pulse' : ''} />
+                <span>{isCheckingHealth ? 'Checking Signals...' : 'Check Signals'}</span>
+              </button>
+
+              {Object.keys(streamHealth).length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setHideOfflineChannels((prev) => !prev)}
+                  className={`px-3 py-1 rounded-full border font-semibold cursor-pointer whitespace-nowrap transition-colors ${
+                    hideOfflineChannels
+                      ? 'bg-[#30D158]/20 border-[#30D158]/50 text-[#30D158]'
+                      : 'bg-[#15151C] border-white/10 text-[#AEAEB2] hover:text-white'
+                  }`}
+                >
+                  {hideOfflineChannels ? 'Showing Live Only' : 'Hide Offline'}
+                </button>
+              )}
+
+              <span className="text-[#333338] hidden sm:inline">·</span>
               <button
                 type="button"
                 onClick={onOpenM3uModal}
@@ -1165,26 +1349,47 @@ export default function TvViewerConsole({
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-2.5">
                 {(showAllGrid ? filteredChannels : filteredChannels.slice(0, 36)).map((c) => {
                   const isActive = c.id === activeChannel.id;
+                  const health = streamHealth[c.id];
                   return (
                     <button
                       key={c.id}
                       type="button"
                       ref={isActive ? activeStripRef : undefined}
                       onClick={() => onSelectChannel(c)}
-                      className={`p-1.5 pr-3.5 rounded-full border flex items-center gap-2.5 min-w-0 text-left cursor-pointer transition-all ${
+                      className={`p-1.5 pr-3 rounded-full border flex items-center justify-between gap-2 min-w-0 text-left cursor-pointer transition-all ${
                         isActive
                           ? 'bg-[#101C33] border-[#3390EC]/80 ring-1 ring-[#3390EC]/35 shadow-[0_4px_14px_rgba(0,102,204,0.25)]'
                           : 'bg-[#141419] border-white/10 hover:bg-[#1C1C23] hover:border-white/20 shadow-2xs'
                       }`}
                     >
-                      <ChannelLogoAvatar channel={c} size="sm" />
-                      <span
-                        className={`text-xs font-semibold truncate ${
-                          isActive ? 'text-[#54A8FF]' : 'text-white/95'
-                        }`}
-                      >
-                        {c.title}
-                      </span>
+                      <div className="flex items-center gap-2 min-w-0">
+                        <ChannelLogoAvatar channel={c} size="sm" />
+                        <span
+                          className={`text-xs font-semibold truncate ${
+                            isActive ? 'text-[#54A8FF]' : 'text-white/95'
+                          }`}
+                        >
+                          {c.title}
+                        </span>
+                      </div>
+                      {health && (
+                        <span
+                          title={
+                            health === 'LIVE'
+                              ? 'Signal Verified Live'
+                              : health === 'CHECKING'
+                              ? 'Checking Signal...'
+                              : 'Feed Offline / Unreachable'
+                          }
+                          className={`w-2 h-2 rounded-full shrink-0 ${
+                            health === 'LIVE'
+                              ? 'bg-[#30D158]'
+                              : health === 'CHECKING'
+                              ? 'bg-[#FF9F0A] animate-pulse'
+                              : 'bg-[#FF453A]'
+                          }`}
+                        />
+                      )}
                     </button>
                   );
                 })}
@@ -1383,25 +1588,39 @@ export default function TvViewerConsole({
                     <span className="text-xs font-semibold truncate">{c.title}</span>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      toggleFavorite(c.id);
-                    }}
-                    className="p-1.5 rounded-full cursor-pointer shrink-0"
-                  >
-                    <Star
-                      size={14}
-                      className={
-                        favorites.includes(c.id)
-                          ? isActive
-                            ? 'fill-white text-white'
-                            : 'fill-[#3390EC] text-[#3390EC]'
-                          : 'opacity-40 text-[#6E6E73]'
-                      }
-                    />
-                  </button>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {streamHealth[c.id] && (
+                      <span
+                        className={`w-2 h-2 rounded-full ${
+                          streamHealth[c.id] === 'LIVE'
+                            ? 'bg-[#30D158]'
+                            : streamHealth[c.id] === 'CHECKING'
+                            ? 'bg-[#FF9F0A] animate-pulse'
+                            : 'bg-[#FF453A]'
+                        }`}
+                        title={streamHealth[c.id]}
+                      />
+                    )}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleFavorite(c.id);
+                      }}
+                      className="p-1.5 rounded-full cursor-pointer shrink-0"
+                    >
+                      <Star
+                        size={14}
+                        className={
+                          favorites.includes(c.id)
+                            ? isActive
+                              ? 'fill-white text-white'
+                              : 'fill-[#3390EC] text-[#3390EC]'
+                            : 'opacity-40 text-[#6E6E73]'
+                        }
+                      />
+                    </button>
+                  </div>
                 </div>
               );
             })}
@@ -1585,7 +1804,103 @@ export default function TvViewerConsole({
         </div>
       )}
 
-      {/* 9. Multi-View Newsroom Grid */}
+      {/* 9. Saved Broadcast Moments Modal */}
+      {isBookmarksModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setIsBookmarksModalOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-3xl bg-[#14141A] border border-white/15 p-5 shadow-2xl space-y-4 max-h-[80vh] flex flex-col"
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <BookmarkCheck size={16} className="text-[#3898FF]" />
+                <h3 className="text-sm font-bold text-white">
+                  Saved Broadcast Moments ({clipBookmarks.length})
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsBookmarksModalOpen(false)}
+                className="p-1.5 rounded-full hover:bg-white/10 text-[#8E8E93] hover:text-white cursor-pointer"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto space-y-2 pr-1">
+              {clipBookmarks.length === 0 ? (
+                <div className="py-8 text-center text-xs text-[#8E8E93]">
+                  No moments saved yet. Tap Bookmark during any broadcast to save a jump link.
+                </div>
+              ) : (
+                clipBookmarks.map((bm) => (
+                  <div
+                    key={bm.id}
+                    className="p-3 rounded-2xl bg-[#1C1C24] border border-white/10 flex items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-white truncate">
+                        {bm.programTitle}
+                      </div>
+                      <div className="text-[11px] text-[#AEAEB2] truncate mt-0.5">
+                        {bm.channelTitle} ·{' '}
+                        {bm.offsetSec > 0 ? `DVR -${formatOffset(bm.offsetSec)}` : 'Live Point'}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const ch = effectiveChannels.find((c) => c.id === bm.channelId);
+                          if (ch) {
+                            onSelectChannel(ch);
+                          }
+                          setIsBookmarksModalOpen(false);
+                        }}
+                        className="px-2.5 py-1 rounded-full bg-[#0066CC] hover:bg-[#0A84FF] text-[11px] font-semibold text-white cursor-pointer"
+                      >
+                        Tune
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const shareUrl = `${window.location.origin}/?watch=${encodeURIComponent(
+                            bm.channelId
+                          )}`;
+                          navigator.clipboard?.writeText(shareUrl).catch(() => {});
+                          setCopiedBookmarkId(bm.id);
+                          setTimeout(() => setCopiedBookmarkId(null), 1500);
+                        }}
+                        className="p-1.5 rounded-full bg-white/10 hover:bg-white/20 text-[#E5E5EA] cursor-pointer"
+                        title="Copy Share Link"
+                      >
+                        {copiedBookmarkId === bm.id ? (
+                          <Check size={12} className="text-[#30D158]" />
+                        ) : (
+                          <Copy size={12} />
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteBookmark(bm.id)}
+                        className="p-1.5 rounded-full bg-white/10 hover:bg-[#FF453A]/20 text-[#8E8E93] hover:text-[#FF453A] cursor-pointer"
+                        title="Delete Bookmark"
+                      >
+                        <Trash2 size={12} />
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 10. Multi-View Newsroom Grid */}
       {isMultiViewOpen && (
         <Suspense fallback={null}>
           <MultiViewModal
