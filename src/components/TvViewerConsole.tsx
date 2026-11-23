@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo, lazy, Suspense } from 'react';
 import {
   Play,
   Pause,
@@ -19,12 +19,50 @@ import {
   Globe,
   Upload,
   ShieldCheck,
+  Undo2,
+  Moon,
+  LayoutGrid,
+  Sparkles,
+  Headphones,
+  Hash,
+  ShieldAlert,
+  Unlock,
+  X,
 } from 'lucide-react';
 import { BroadcastItem, TimeshiftPolicy } from '../types/broadcast';
 import UniversalVideoPlayer from './UniversalVideoPlayer';
 import BreakingNewsTicker from './BreakingNewsTicker';
 import ChannelLogoAvatar from './ChannelLogoAvatar';
 import { InMemoryTimeshiftDvr, TimeshiftBufferState } from '../utils/timeshiftBuffer';
+
+const MultiViewModal = lazy(() => import('./MultiViewModal'));
+
+async function hashPin(pin: string): Promise<string> {
+  try {
+    if (typeof crypto !== 'undefined' && crypto.subtle) {
+      const bytes = new TextEncoder().encode(`bengaltv-kids-salt:${pin}`);
+      const digest = await crypto.subtle.digest('SHA-256', bytes);
+      return Array.from(new Uint8Array(digest))
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join('');
+    }
+  } catch {}
+  let h = 2166136261;
+  for (let i = 0; i < pin.length; i++) {
+    h ^= pin.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return `fb-${h >>> 0}`;
+}
+
+function isKidsSafeChannel(c: BroadcastItem): boolean {
+  return (
+    c.category === 'CARTOONS' ||
+    c.category === 'CHILDREN' ||
+    c.category === 'EDUCATION' ||
+    c.category === 'SCIENCE'
+  );
+}
 
 interface TvViewerConsoleProps {
   channels: BroadcastItem[];
@@ -62,13 +100,50 @@ export default function TvViewerConsole({
 
   const [isPlaying, setIsPlaying] = useState<boolean>(true);
   const [isMuted, setIsMuted] = useState<boolean>(true);
+  const [isAudioOnly, setIsAudioOnly] = useState<boolean>(false);
+  const [isAmbientGlow, setIsAmbientGlow] = useState<boolean>(true);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [aspectRatio, setAspectRatio] = useState<'16:9' | '4:3'>('16:9');
   const [isDrawerOpen, setIsDrawerOpen] = useState<boolean>(false);
+  const [isMultiViewOpen, setIsMultiViewOpen] = useState<boolean>(false);
   const [drawerLimit, setDrawerLimit] = useState<number>(80);
   const [showAllGrid, setShowAllGrid] = useState<boolean>(false);
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
+
+  // Recent history & Previous Channel ("Back")
+  const [previousChannelId, setPreviousChannelId] = useState<string | null>(null);
+  const lastActiveIdRef = useRef<string>(activeChannel.id);
+  const [recentChannelIds, setRecentChannelIds] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem('bengaltv_recent_channels_v1');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  // Direct Channel Number Dialing
+  const [dialBuffer, setDialBuffer] = useState<string>('');
+  const [isDialPadOpen, setIsDialPadOpen] = useState<boolean>(false);
+  const dialTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Sleep Timer (minutes countdown)
+  const [sleepSecondsLeft, setSleepSecondsLeft] = useState<number | null>(null);
+  const [isSleepMenuOpen, setIsSleepMenuOpen] = useState<boolean>(false);
+  const [sleepExpiredNotice, setSleepExpiredNotice] = useState<boolean>(false);
+
+  // Kids Safe Mode (4-Digit PIN Lock)
+  const [kidsSafeMode, setKidsSafeMode] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('bengaltv_kids_mode_v1') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [kidsPinModalMode, setKidsPinModalMode] = useState<'lock' | 'unlock' | null>(null);
+  const [kidsPinInput, setKidsPinInput] = useState<string>('');
+  const [kidsPinError, setKidsPinError] = useState<string>('');
 
   useEffect(() => {
     setDrawerLimit(80);
@@ -84,6 +159,38 @@ export default function TvViewerConsole({
       return ['ch-bengal-tv-flagship', 'ch-abc-news-live-us'];
     }
   });
+
+  const effectiveChannels = useMemo(
+    () => (kidsSafeMode ? channels.filter(isKidsSafeChannel) : channels),
+    [channels, kidsSafeMode]
+  );
+
+  // Track previous channel and Recent Watch History
+  useEffect(() => {
+    if (lastActiveIdRef.current !== activeChannel.id) {
+      setPreviousChannelId(lastActiveIdRef.current);
+      lastActiveIdRef.current = activeChannel.id;
+    }
+    setRecentChannelIds((prev) => {
+      const next = [activeChannel.id, ...prev.filter((id) => id !== activeChannel.id)].slice(0, 8);
+      try {
+        localStorage.setItem('bengaltv_recent_channels_v1', JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  }, [activeChannel.id]);
+
+  // Enforce Kids Safe channel selection if Kids Mode is active
+  useEffect(() => {
+    if (!kidsSafeMode || effectiveChannels.length === 0) return;
+    if (!isKidsSafeChannel(activeChannel)) {
+      const firstSafe =
+        effectiveChannels.find((c) => c.id === 'ch-cartoon-network') || effectiveChannels[0];
+      if (firstSafe) {
+        onSelectChannel(firstSafe);
+      }
+    }
+  }, [kidsSafeMode, effectiveChannels, activeChannel, onSelectChannel]);
 
   const timeshiftPolicy: TimeshiftPolicy = activeChannel.timeshiftPolicy || {
     allowed: true,
@@ -195,33 +302,122 @@ export default function TvViewerConsole({
     dvrRef.current?.forward(seconds);
   };
 
-  const handleJumpToLive = () => {
+  const handleJumpToLive = useCallback(() => {
     dvrRef.current?.jumpToLive();
     setIsPlaying(true);
-  };
+  }, []);
 
-  const handleTogglePlayPause = () => {
+  const handleTogglePlayPause = useCallback(() => {
     if (!dvrState.isAllowed) {
       setIsPlaying((prev) => !prev);
       return;
     }
     const isPausedNow = dvrRef.current?.togglePause();
     setIsPlaying(!isPausedNow);
-  };
+  }, [dvrState.isAllowed]);
 
-  const handleToggleMute = () => {
+  const handleToggleMute = useCallback(() => {
     setIsMuted((prev) => !prev);
-  };
+  }, []);
 
   const switchChannelByDelta = useCallback(
     (delta: number) => {
-      const currentIndex = channels.findIndex((c) => c.id === activeChannel.id);
-      if (currentIndex === -1) return;
-      const nextIndex = (currentIndex + delta + channels.length) % channels.length;
-      onSelectChannel(channels[nextIndex]);
+      const pool = effectiveChannels.length > 0 ? effectiveChannels : channels;
+      const currentIndex = pool.findIndex((c) => c.id === activeChannel.id);
+      if (currentIndex === -1) {
+        if (pool[0]) onSelectChannel(pool[0]);
+        return;
+      }
+      const nextIndex = (currentIndex + delta + pool.length) % pool.length;
+      onSelectChannel(pool[nextIndex]);
     },
-    [channels, activeChannel, onSelectChannel]
+    [effectiveChannels, channels, activeChannel, onSelectChannel]
   );
+
+  const handleLastChannelBack = useCallback(() => {
+    if (!previousChannelId) return;
+    const pool = effectiveChannels.length > 0 ? effectiveChannels : channels;
+    const prevCh = pool.find((c) => c.id === previousChannelId);
+    if (prevCh) {
+      onSelectChannel(prevCh);
+    }
+  }, [previousChannelId, effectiveChannels, channels, onSelectChannel]);
+
+  const tuneByChannelNumber = useCallback(
+    (digits: string) => {
+      const num = Number(digits);
+      if (!digits || Number.isNaN(num)) return;
+      const pool = effectiveChannels.length > 0 ? effectiveChannels : channels;
+      const exact = pool.find((c) => c.channelNumber === num);
+      if (exact) {
+        onSelectChannel(exact);
+      } else {
+        const prefixMatch = pool.find((c) => String(c.channelNumber || '').startsWith(digits));
+        if (prefixMatch) onSelectChannel(prefixMatch);
+      }
+    },
+    [effectiveChannels, channels, onSelectChannel]
+  );
+
+  const pushDialDigit = useCallback(
+    (digit: string) => {
+      if (dialTimerRef.current) clearTimeout(dialTimerRef.current);
+      setDialBuffer((prev) => {
+        const next = `${prev}${digit}`.slice(-4);
+        dialTimerRef.current = setTimeout(() => {
+          tuneByChannelNumber(next);
+          setDialBuffer('');
+        }, 1150);
+        return next;
+      });
+    },
+    [tuneByChannelNumber]
+  );
+
+  useEffect(() => {
+    return () => {
+      if (dialTimerRef.current) clearTimeout(dialTimerRef.current);
+    };
+  }, []);
+
+  // Sleep Timer countdown
+  useEffect(() => {
+    if (sleepSecondsLeft === null) return;
+    if (sleepSecondsLeft <= 0) {
+      setSleepSecondsLeft(null);
+      setIsPlaying(false);
+      setIsMuted(true);
+      setSleepExpiredNotice(true);
+      return;
+    }
+    const timer = setTimeout(() => {
+      setSleepSecondsLeft((prev) => (prev !== null ? prev - 1 : null));
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, [sleepSecondsLeft]);
+
+  // Media Session API (Lock screen, Bluetooth headset & car display controls)
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+    try {
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: activeChannel.title,
+        artist: activeChannel.currentProgramTitle || activeChannel.sourceNetwork,
+        album: `${activeChannel.categoryLabel || 'Live Broadcast'} · CH ${activeChannel.channelNumber || '100'}`,
+        artwork: [
+          { src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' },
+          { src: '/pwa-512x512.png', sizes: '512x512', type: 'image/png' },
+        ],
+      });
+      navigator.mediaSession.playbackState = isPlaying ? 'playing' : 'paused';
+      navigator.mediaSession.setActionHandler('play', () => setIsPlaying(true));
+      navigator.mediaSession.setActionHandler('pause', () => setIsPlaying(false));
+      navigator.mediaSession.setActionHandler('previoustrack', () => switchChannelByDelta(-1));
+      navigator.mediaSession.setActionHandler('nexttrack', () => switchChannelByDelta(1));
+    } catch {
+      // Ignore browsers that restrict specific MediaSession actions
+    }
+  }, [activeChannel, isPlaying, switchChannelByDelta]);
 
   const toggleFullscreen = () => {
     if (!containerRef.current) return;
@@ -240,8 +436,27 @@ export default function TvViewerConsole({
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)
+      if (
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLTextAreaElement ||
+        e.target instanceof HTMLSelectElement
+      ) {
         return;
+      }
+
+      if (/^[0-9]$/.test(e.key)) {
+        e.preventDefault();
+        pushDialDigit(e.key);
+        return;
+      }
+
+      if (e.key === 'Enter' && dialBuffer) {
+        e.preventDefault();
+        if (dialTimerRef.current) clearTimeout(dialTimerRef.current);
+        tuneByChannelNumber(dialBuffer);
+        setDialBuffer('');
+        return;
+      }
 
       switch (e.key) {
         case ' ':
@@ -255,6 +470,11 @@ export default function TvViewerConsole({
         case 'ArrowRight':
           e.preventDefault();
           handleForward(e.shiftKey ? 30 : 10);
+          break;
+        case 'b':
+        case 'B':
+          e.preventDefault();
+          handleLastChannelBack();
           break;
         case 'l':
         case 'L':
@@ -290,6 +510,9 @@ export default function TvViewerConsole({
           break;
         case 'Escape':
           setIsDrawerOpen(false);
+          setIsDialPadOpen(false);
+          setIsSleepMenuOpen(false);
+          setKidsPinModalMode(null);
           break;
         default:
           break;
@@ -298,7 +521,17 @@ export default function TvViewerConsole({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [switchChannelByDelta, onOpenEpgModal, isPlaying, dvrState.isAllowed]);
+  }, [
+    switchChannelByDelta,
+    onOpenEpgModal,
+    handleTogglePlayPause,
+    handleJumpToLive,
+    handleToggleMute,
+    handleLastChannelBack,
+    pushDialDigit,
+    tuneByChannelNumber,
+    dialBuffer,
+  ]);
 
   const toggleFavorite = (channelId: string) => {
     setFavorites((prev) => {
@@ -391,7 +624,47 @@ export default function TvViewerConsole({
     return true;
   };
 
-  const filteredChannels = channels.filter((c) => {
+  const handleConfirmKidsPin = async () => {
+    const cleanPin = kidsPinInput.trim();
+    if (!/^\d{4}$/.test(cleanPin)) {
+      setKidsPinError('Please enter a 4-digit numeric PIN.');
+      return;
+    }
+    const hashed = await hashPin(cleanPin);
+
+    if (kidsPinModalMode === 'lock') {
+      try {
+        localStorage.setItem('bengaltv_kids_pin_hash_v1', hashed);
+        localStorage.setItem('bengaltv_kids_mode_v1', 'true');
+      } catch {}
+      setKidsSafeMode(true);
+      setSelectedCategory('ALL');
+      setKidsPinModalMode(null);
+      setKidsPinInput('');
+      setKidsPinError('');
+      return;
+    }
+
+    if (kidsPinModalMode === 'unlock') {
+      let storedHash = '';
+      try {
+        storedHash = localStorage.getItem('bengaltv_kids_pin_hash_v1') || '';
+      } catch {}
+      if (!storedHash || storedHash === hashed) {
+        try {
+          localStorage.setItem('bengaltv_kids_mode_v1', 'false');
+        } catch {}
+        setKidsSafeMode(false);
+        setKidsPinModalMode(null);
+        setKidsPinInput('');
+        setKidsPinError('');
+      } else {
+        setKidsPinError('Incorrect PIN. Please try again.');
+      }
+    }
+  };
+
+  const filteredChannels = effectiveChannels.filter((c) => {
     const matchesCat = matchesEditorialTab(c, selectedCategory);
     const q = searchQuery.trim().toLowerCase();
     const matchesSearch =
@@ -403,6 +676,14 @@ export default function TvViewerConsole({
     return matchesCat && matchesSearch;
   });
 
+  const recentChannels = useMemo(
+    () =>
+      recentChannelIds
+        .map((id) => effectiveChannels.find((c) => c.id === id))
+        .filter((c): c is BroadcastItem => Boolean(c)),
+    [recentChannelIds, effectiveChannels]
+  );
+
   return (
     <div
       ref={containerRef}
@@ -410,8 +691,17 @@ export default function TvViewerConsole({
         isFullscreen ? 'h-screen w-screen' : 'min-h-[calc(100vh-64px)]'
       }`}
     >
-      {/* 1. Broadcast Video Stage - Pure Cinematic Black Background */}
-      <div className="w-full bg-[#000000] sm:px-6 sm:pt-3 sm:pb-1 flex justify-center">
+      {/* 1. Broadcast Video Stage - Pure Cinematic Black + Optional Ambient Glow */}
+      <div className="relative w-full bg-[#000000] sm:px-6 sm:pt-3 sm:pb-1 flex justify-center overflow-hidden">
+        {isAmbientGlow && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-0 h-full flex justify-center"
+          >
+            <div className="w-[82%] max-w-[1200px] h-full bg-[radial-gradient(ellipse_at_center,rgba(0,102,204,0.22)_0%,rgba(56,152,255,0.08)_45%,transparent_75%)] blur-2xl" />
+          </div>
+        )}
+
         <div
           className={`relative w-full ${
             aspectRatio === '16:9'
@@ -423,11 +713,13 @@ export default function TvViewerConsole({
             channel={activeChannel}
             isMuted={isMuted}
             isPlaying={isPlaying}
+            isAudioOnly={isAudioOnly}
             timeshiftOffset={dvrState.timeshiftOffsetSec}
             maxBufferSeconds={dvrState.maxBufferSec}
             isTimeshiftAllowed={dvrState.isAllowed}
             onTogglePlayPause={handleTogglePlayPause}
             onToggleMute={handleToggleMute}
+            onToggleAudioOnly={() => setIsAudioOnly((prev) => !prev)}
             onRewind={handleRewind}
             onForward={handleForward}
             onJumpToLive={handleJumpToLive}
@@ -435,8 +727,47 @@ export default function TvViewerConsole({
             onFullscreenToggle={toggleFullscreen}
             isFullscreen={isFullscreen}
           />
+
+          {/* Numeric Channel Dial OSD Overlay */}
+          {dialBuffer && (
+            <div className="absolute top-14 right-4 z-40 px-4 py-2 rounded-2xl bg-black/80 backdrop-blur-md border border-[#3390EC]/50 shadow-2xl pointer-events-none">
+              <div className="text-[10px] uppercase tracking-wider text-[#8E8E93] font-semibold">
+                Tuning Channel
+              </div>
+              <div className="text-xl font-mono font-bold text-[#3898FF] tabular-nums">
+                CH {dialBuffer}
+              </div>
+            </div>
+          )}
         </div>
       </div>
+
+      {/* Sleep Timer Expired Notice */}
+      {sleepExpiredNotice && (
+        <div className="bg-[#12121A] border-b border-[#3390EC]/30 px-4 py-2 text-xs text-white flex items-center justify-center gap-3">
+          <Moon size={14} className="text-[#3898FF]" />
+          <span>Sleep timer finished — playback has been paused.</span>
+          <button
+            type="button"
+            onClick={() => {
+              setSleepExpiredNotice(false);
+              setIsPlaying(true);
+              setIsMuted(false);
+            }}
+            className="px-3 py-1 rounded-full bg-[#0066CC] hover:bg-[#0A84FF] text-[11px] font-semibold cursor-pointer"
+          >
+            Resume
+          </button>
+          <button
+            type="button"
+            onClick={() => setSleepExpiredNotice(false)}
+            className="text-[#8E8E93] hover:text-white cursor-pointer"
+            aria-label="Dismiss sleep notice"
+          >
+            <X size={14} />
+          </button>
+        </div>
+      )}
 
       {/* 2. Live Breaking News Wire */}
       <BreakingNewsTicker />
@@ -538,6 +869,27 @@ export default function TvViewerConsole({
                 <span>CH +</span>
                 <ChevronDown size={15} />
               </button>
+
+              <button
+                type="button"
+                onClick={handleLastChannelBack}
+                disabled={!previousChannelId}
+                className="py-2 px-3 bg-[#19191F] hover:bg-[#25252D] disabled:opacity-40 border border-white/10 rounded-full text-xs font-semibold text-white flex items-center gap-1 cursor-pointer whitespace-nowrap shadow-2xs transition-colors"
+                title="Last Channel (Shortcut: B)"
+              >
+                <Undo2 size={14} className="text-[#3390EC]" />
+                <span className="hidden md:inline">Back</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setIsDialPadOpen(true)}
+                className="py-2 px-3 bg-[#19191F] hover:bg-[#25252D] border border-white/10 rounded-full text-xs font-semibold text-white flex items-center gap-1 cursor-pointer whitespace-nowrap shadow-2xs transition-colors"
+                title="Dial Channel Number"
+              >
+                <Hash size={14} className="text-[#AEAEB2]" />
+                <span className="hidden md:inline">Dial</span>
+              </button>
             </div>
 
             <div className="flex items-center gap-1.5">
@@ -572,11 +924,82 @@ export default function TvViewerConsole({
             </div>
 
             <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setIsMultiViewOpen(true)}
+                className="py-2 px-3 bg-[#19191F] hover:bg-[#25252D] border border-white/10 rounded-full text-xs font-semibold text-white flex items-center gap-1.5 cursor-pointer whitespace-nowrap shadow-2xs transition-colors"
+                title="Open 2×2 Multi-View Newsroom Grid"
+              >
+                <LayoutGrid size={14} className="text-[#3390EC]" />
+                <span className="hidden xl:inline">Multi-View</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setIsAudioOnly((prev) => !prev)}
+                className={`py-2 px-3 border rounded-full text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap shadow-2xs transition-colors ${
+                  isAudioOnly
+                    ? 'bg-[#30D158]/20 border-[#30D158]/50 text-[#30D158]'
+                    : 'bg-[#19191F] hover:bg-[#25252D] border-white/10 text-white'
+                }`}
+                title="Audio-Only Radio Mode"
+              >
+                <Headphones size={14} />
+                <span className="hidden xl:inline">Radio</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setIsSleepMenuOpen((prev) => !prev)}
+                className={`py-2 px-3 border rounded-full text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap shadow-2xs transition-colors ${
+                  sleepSecondsLeft !== null
+                    ? 'bg-[#0066CC]/25 border-[#3390EC]/60 text-[#3898FF]'
+                    : 'bg-[#19191F] hover:bg-[#25252D] border-white/10 text-white'
+                }`}
+                title="Sleep Timer"
+              >
+                <Moon size={14} />
+                <span className="font-mono tabular-nums text-[11px]">
+                  {sleepSecondsLeft !== null ? formatOffset(sleepSecondsLeft) : 'Sleep'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setKidsPinError('');
+                  setKidsPinInput('');
+                  setKidsPinModalMode(kidsSafeMode ? 'unlock' : 'lock');
+                }}
+                className={`py-2 px-3 border rounded-full text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap shadow-2xs transition-colors ${
+                  kidsSafeMode
+                    ? 'bg-[#30D158] border-[#30D158] text-black'
+                    : 'bg-[#19191F] hover:bg-[#25252D] border-white/10 text-white'
+                }`}
+                title={kidsSafeMode ? 'Kids Safe Mode Active (Click to Unlock)' : 'Enable Kids Safe PIN Lock'}
+              >
+                {kidsSafeMode ? <Lock size={14} /> : <Unlock size={14} className="text-[#8E8E93]" />}
+                <span className="hidden lg:inline">{kidsSafeMode ? 'Kids Locked' : 'Kids PIN'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setIsAmbientGlow((prev) => !prev)}
+                className={`p-2 border rounded-full flex items-center justify-center cursor-pointer shadow-2xs transition-colors ${
+                  isAmbientGlow
+                    ? 'bg-[#101C33] border-[#3390EC]/50 text-[#3898FF]'
+                    : 'bg-[#19191F] hover:bg-[#25252D] border-white/10 text-[#8E8E93]'
+                }`}
+                title="Toggle Cinema Ambient Glow"
+              >
+                <Sparkles size={14} />
+              </button>
+
               {/* Aspect Ratio Toggle (16:9 / 4:3) */}
               <button
                 type="button"
                 onClick={() => setAspectRatio((prev) => (prev === '16:9' ? '4:3' : '16:9'))}
-                className="py-2 px-3.5 bg-[#19191F] hover:bg-[#25252D] border border-white/10 rounded-full text-xs font-mono tabular-nums font-semibold text-white flex items-center gap-1.5 cursor-pointer whitespace-nowrap shadow-2xs transition-colors"
+                className="py-2 px-3 bg-[#19191F] hover:bg-[#25252D] border border-white/10 rounded-full text-xs font-mono tabular-nums font-semibold text-white flex items-center gap-1.5 cursor-pointer whitespace-nowrap shadow-2xs transition-colors"
                 title="Toggle Aspect Ratio (16:9 / 4:3)"
               >
                 <Monitor size={14} className="text-[#3390EC]" />
@@ -616,10 +1039,64 @@ export default function TvViewerConsole({
 
       {/* 4. Editorial Directory & Regional Filter Workspace */}
       <div className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-8 py-6 space-y-6">
+        {/* Kids Mode Active Notice */}
+        {kidsSafeMode && (
+          <div className="rounded-2xl bg-[#0D2114] border border-[#30D158]/35 px-4 py-3 flex items-center justify-between gap-3 text-xs">
+            <div className="flex items-center gap-2 text-[#30D158] font-semibold">
+              <ShieldAlert size={15} />
+              <span>
+                Kids Safe Mode is active — only Cartoons, Kids, Education, and Science channels are visible.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setKidsPinError('');
+                setKidsPinInput('');
+                setKidsPinModalMode('unlock');
+              }}
+              className="px-3 py-1 rounded-full bg-[#30D158] text-black font-semibold text-[11px] cursor-pointer shrink-0"
+            >
+              Unlock with PIN
+            </button>
+          </div>
+        )}
+
+        {/* Recent Watch History Quick Strip */}
+        {recentChannels.length > 1 && (
+          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#8E8E93] shrink-0 flex items-center gap-1">
+              <History size={12} />
+              <span>Recent</span>
+            </span>
+            {recentChannels.map((rc) => {
+              const isCurr = rc.id === activeChannel.id;
+              return (
+                <button
+                  key={`recent-${rc.id}`}
+                  type="button"
+                  onClick={() => onSelectChannel(rc)}
+                  className={`p-1 pr-3 rounded-full border flex items-center gap-2 shrink-0 cursor-pointer transition-colors ${
+                    isCurr
+                      ? 'bg-[#101C33] border-[#3390EC]/80 text-[#54A8FF]'
+                      : 'bg-[#121217] border-white/10 hover:bg-[#1C1C23] text-white/90'
+                  }`}
+                >
+                  <ChannelLogoAvatar channel={rc} size="sm" />
+                  <span className="text-[11px] font-semibold whitespace-nowrap">{rc.title}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
         {/* Segmented Regional & Editorial Filter Bar + Search */}
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="flex items-center gap-1 overflow-x-auto no-scrollbar bg-[#121217] border border-white/10 p-1 rounded-full">
-            {EDITORIAL_TABS.map((tab) => (
+            {(kidsSafeMode
+              ? EDITORIAL_TABS.filter((t) => ['ALL', 'KIDS', 'FAVORITES'].includes(t.id))
+              : EDITORIAL_TABS
+            ).map((tab) => (
               <button
                 key={tab.id}
                 type="button"
@@ -942,6 +1419,182 @@ export default function TvViewerConsole({
             )}
           </div>
         </aside>
+      )}
+
+      {/* 6. Numeric Remote Channel Dialer Modal */}
+      {isDialPadOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setIsDialPadOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-xs rounded-3xl bg-[#14141A] border border-white/15 p-5 shadow-2xl space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-bold text-white">Channel Remote Dial</h3>
+              <button
+                type="button"
+                onClick={() => setIsDialPadOpen(false)}
+                className="p-1.5 rounded-full hover:bg-white/10 text-[#8E8E93] hover:text-white cursor-pointer"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div className="rounded-2xl bg-[#0A0A0C] border border-white/10 px-4 py-3 text-center font-mono text-2xl font-bold text-[#3898FF] tracking-widest">
+              {dialBuffer ? `CH ${dialBuffer}` : `CH ${activeChannel.channelNumber || '100'}`}
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              {['1', '2', '3', '4', '5', '6', '7', '8', '9', 'Clear', '0', 'Go'].map((key) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => {
+                    if (key === 'Clear') {
+                      if (dialTimerRef.current) clearTimeout(dialTimerRef.current);
+                      setDialBuffer('');
+                    } else if (key === 'Go') {
+                      if (dialTimerRef.current) clearTimeout(dialTimerRef.current);
+                      tuneByChannelNumber(dialBuffer);
+                      setDialBuffer('');
+                      setIsDialPadOpen(false);
+                    } else {
+                      pushDialDigit(key);
+                    }
+                  }}
+                  className={`py-3 rounded-2xl text-sm font-bold transition-colors cursor-pointer ${
+                    key === 'Go'
+                      ? 'bg-[#0066CC] hover:bg-[#0A84FF] text-white'
+                      : key === 'Clear'
+                      ? 'bg-[#24242C] hover:bg-[#32323D] text-[#AEAEB2] text-xs'
+                      : 'bg-[#1B1B22] hover:bg-[#282833] text-white font-mono'
+                  }`}
+                >
+                  {key}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 7. Sleep Timer Picker Modal */}
+      {isSleepMenuOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setIsSleepMenuOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-xs rounded-3xl bg-[#14141A] border border-white/15 p-5 shadow-2xl space-y-3"
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Moon size={16} className="text-[#3898FF]" />
+                <h3 className="text-sm font-bold text-white">Sleep Timer</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsSleepMenuOpen(false)}
+                className="p-1.5 rounded-full hover:bg-white/10 text-[#8E8E93] hover:text-white cursor-pointer"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              {[
+                { label: 'Off', mins: 0 },
+                { label: '15 Minutes', mins: 15 },
+                { label: '30 Minutes', mins: 30 },
+                { label: '60 Minutes', mins: 60 },
+                { label: '90 Minutes', mins: 90 },
+              ].map((opt) => (
+                <button
+                  key={opt.mins}
+                  type="button"
+                  onClick={() => {
+                    setSleepExpiredNotice(false);
+                    setSleepSecondsLeft(opt.mins === 0 ? null : opt.mins * 60);
+                    setIsSleepMenuOpen(false);
+                  }}
+                  className="py-2.5 px-3 rounded-full bg-[#1C1C23] hover:bg-[#0066CC] text-xs font-semibold text-white border border-white/10 transition-colors cursor-pointer"
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 8. Kids Safe Mode PIN Lock Modal */}
+      {kidsPinModalMode && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setKidsPinModalMode(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-xs rounded-3xl bg-[#14141A] border border-white/15 p-6 shadow-2xl space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                <Lock size={15} className="text-[#30D158]" />
+                <span>
+                  {kidsPinModalMode === 'lock' ? 'Enable Kids Safe Mode' : 'Unlock Full Guide'}
+                </span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setKidsPinModalMode(null)}
+                className="p-1.5 rounded-full hover:bg-white/10 text-[#8E8E93] hover:text-white cursor-pointer"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <p className="text-xs text-[#AEAEB2]">
+              {kidsPinModalMode === 'lock'
+                ? 'Set a 4-digit PIN to restrict Bengal TV to Cartoons, Kids, Education, and Science channels.'
+                : 'Enter your 4-digit PIN to restore all broadcast channels.'}
+            </p>
+            <input
+              type="password"
+              inputMode="numeric"
+              maxLength={4}
+              value={kidsPinInput}
+              onChange={(e) => {
+                setKidsPinInput(e.target.value.replace(/\D/g, '').slice(0, 4));
+                setKidsPinError('');
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') handleConfirmKidsPin();
+              }}
+              placeholder="••••"
+              className="w-full bg-[#0A0A0C] border border-white/15 rounded-2xl px-4 py-3 text-center font-mono text-xl tracking-[0.5em] text-white focus:outline-none focus:border-[#30D158]"
+              autoFocus
+            />
+            {kidsPinError && <div className="text-xs text-[#FF453A] text-center">{kidsPinError}</div>}
+            <button
+              type="button"
+              onClick={handleConfirmKidsPin}
+              className="w-full py-2.5 rounded-full bg-[#30D158] hover:bg-[#34D399] text-black font-bold text-xs cursor-pointer transition-colors"
+            >
+              {kidsPinModalMode === 'lock' ? 'Set PIN & Lock' : 'Verify & Unlock'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* 9. Multi-View Newsroom Grid */}
+      {isMultiViewOpen && (
+        <Suspense fallback={null}>
+          <MultiViewModal
+            channels={effectiveChannels}
+            initialChannel={activeChannel}
+            onSelectSingle={(ch) => onSelectChannel(ch)}
+            onClose={() => setIsMultiViewOpen(false)}
+          />
+        </Suspense>
       )}
     </div>
   );

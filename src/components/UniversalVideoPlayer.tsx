@@ -13,18 +13,25 @@ import {
   RefreshCw,
   ExternalLink,
   PictureInPicture2,
+  SlidersHorizontal,
+  Headphones,
+  Activity,
+  Languages,
 } from 'lucide-react';
 import { BroadcastItem } from '../types/broadcast';
+import ChannelLogoAvatar from './ChannelLogoAvatar';
 
 interface UniversalVideoPlayerProps {
   channel: BroadcastItem;
   isMuted: boolean;
   isPlaying: boolean;
+  isAudioOnly?: boolean;
   timeshiftOffset: number;
   maxBufferSeconds: number;
   isTimeshiftAllowed: boolean;
   onTogglePlayPause: () => void;
   onToggleMute: () => void;
+  onToggleAudioOnly?: () => void;
   onRewind: (seconds: number) => void;
   onForward: (seconds: number) => void;
   onJumpToLive: () => void;
@@ -46,10 +53,12 @@ export default function UniversalVideoPlayer({
   channel,
   isMuted,
   isPlaying,
+  isAudioOnly = false,
   timeshiftOffset: _timeshiftOffset,
   isTimeshiftAllowed: _isTimeshiftAllowed,
   onTogglePlayPause: _onTogglePlayPause,
   onToggleMute,
+  onToggleAudioOnly,
   onRewind,
   onForward,
   onJumpToLive,
@@ -74,10 +83,26 @@ export default function UniversalVideoPlayer({
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [showOsd, setShowOsd] = useState<boolean>(false);
   const [showSourceMenu, setShowSourceMenu] = useState<boolean>(false);
+  const [showQualityMenu, setShowQualityMenu] = useState<boolean>(false);
+  const [showStatsPopover, setShowStatsPopover] = useState<boolean>(false);
   const [doubleTapFeedback, setDoubleTapFeedback] = useState<'left' | 'right' | null>(null);
   const [refreshKey, setRefreshKey] = useState<number>(0);
   const [syncFeedback, setSyncFeedback] = useState<string | null>(null);
   const [isPipActive, setIsPipActive] = useState<boolean>(false);
+  const [hlsLevels, setHlsLevels] = useState<
+    Array<{ index: number; label: string; height: number; bitrate: number }>
+  >([]);
+  const [selectedQuality, setSelectedQuality] = useState<number>(-1);
+  const [activeAutoLevel, setActiveAutoLevel] = useState<number>(-1);
+  const [audioTracks, setAudioTracks] = useState<
+    Array<{ id: number; name: string; lang?: string }>
+  >([]);
+  const [selectedAudioTrack, setSelectedAudioTrack] = useState<number>(0);
+  const [streamStats, setStreamStats] = useState<{
+    resolution: string;
+    bitrateKbps: number;
+    latencySec: number;
+  }>({ resolution: 'Auto', bitrateKbps: 0, latencySec: 0 });
 
   const getYouTubeId = useCallback((urlOrId?: string): string | null => {
     if (!urlOrId) return null;
@@ -255,6 +280,13 @@ export default function UniversalVideoPlayer({
     setFailedIndices([]);
     setIsLoading(true);
     setShowSourceMenu(false);
+    setShowQualityMenu(false);
+    setHlsLevels([]);
+    setSelectedQuality(-1);
+    setActiveAutoLevel(-1);
+    setAudioTracks([]);
+    setSelectedAudioTrack(0);
+    setStreamStats({ resolution: 'Auto', bitrateKbps: 0, latencySec: 0 });
     recoveryRef.current = { networkRetries: 0, mediaRetries: 0 };
   }, [channel.id, channel.videoUrl]);
 
@@ -395,6 +427,8 @@ export default function UniversalVideoPlayer({
     }
 
     setIsLoading(true);
+    setHlsLevels([]);
+    setAudioTracks([]);
 
     if (currentCandidate.type === 'hls' && Hls.isSupported()) {
       const hls = new Hls({
@@ -407,13 +441,50 @@ export default function UniversalVideoPlayer({
       hls.loadSource(currentCandidate.url);
       hls.attachMedia(video);
 
-      hls.on(Hls.Events.MANIFEST_PARSED, () => {
+      hls.on(Hls.Events.MANIFEST_PARSED, (_evt, data) => {
         if (cancelled) return;
         recoveryRef.current = { networkRetries: 0, mediaRetries: 0 };
         setIsLoading(false);
+
+        const parsedLevels = (data.levels || [])
+          .map((lvl, idx) => ({
+            index: idx,
+            height: lvl.height || 0,
+            bitrate: lvl.bitrate || 0,
+            label: lvl.height
+              ? `${lvl.height}p`
+              : lvl.bitrate
+              ? `${Math.round(lvl.bitrate / 1000)} kbps`
+              : `Stream ${idx + 1}`,
+          }))
+          .sort((a, b) => b.height - a.height || b.bitrate - a.bitrate);
+        setHlsLevels(parsedLevels);
+        setSelectedQuality(-1);
+
+        if (Array.isArray(hls.audioTracks) && hls.audioTracks.length > 0) {
+          setAudioTracks(
+            hls.audioTracks.map((t, i) => ({
+              id: typeof t.id === 'number' ? t.id : i,
+              name: t.name || t.lang || `Audio ${i + 1}`,
+              lang: t.lang,
+            }))
+          );
+          setSelectedAudioTrack(hls.audioTrack >= 0 ? hls.audioTrack : 0);
+        }
+
         if (isPlayingRef.current) {
           video.play().catch(() => {});
         }
+      });
+
+      hls.on(Hls.Events.LEVEL_SWITCHED, (_evt, data) => {
+        if (cancelled) return;
+        setActiveAutoLevel(data.level);
+      });
+
+      hls.on(Hls.Events.AUDIO_TRACK_SWITCHED, (_evt, data) => {
+        if (cancelled) return;
+        setSelectedAudioTrack(data.id);
       });
 
       hls.on(Hls.Events.ERROR, (_event, data) => {
@@ -468,6 +539,66 @@ export default function UniversalVideoPlayer({
       }
     };
   }, [currentCandidate.url, currentCandidate.type, handleNextCandidate, refreshKey]);
+
+  // Apply adaptive quality or Data Saver level selection
+  const handleSelectQuality = useCallback((levelIndex: number) => {
+    setSelectedQuality(levelIndex);
+    setShowQualityMenu(false);
+    if (hlsRef.current) {
+      hlsRef.current.currentLevel = levelIndex;
+    }
+  }, []);
+
+  const handleSelectAudioTrack = useCallback((trackId: number) => {
+    setSelectedAudioTrack(trackId);
+    setShowQualityMenu(false);
+    if (hlsRef.current) {
+      hlsRef.current.audioTrack = trackId;
+    }
+  }, []);
+
+  // Audio-Only bandwidth optimization: automatically step down HLS video bitrate while keeping audio active
+  useEffect(() => {
+    const hls = hlsRef.current;
+    if (!hls || hlsLevels.length === 0) return;
+    if (isAudioOnly) {
+      const lowest = hlsLevels[hlsLevels.length - 1];
+      if (lowest) {
+        hls.currentLevel = lowest.index;
+      }
+    } else if (selectedQuality === -1) {
+      hls.currentLevel = -1;
+    }
+  }, [isAudioOnly, hlsLevels, selectedQuality]);
+
+  // Lightweight 2s stream telemetry update when Stats popover or Quality badge is open
+  useEffect(() => {
+    if (!showStatsPopover && !showQualityMenu) return;
+    const updateStats = () => {
+      const video = videoRef.current;
+      const hls = hlsRef.current;
+      const width = video?.videoWidth || 0;
+      const height = video?.videoHeight || 0;
+      const activeLvl =
+        hls && activeAutoLevel >= 0 ? hls.levels?.[activeAutoLevel] : undefined;
+      const bitrateKbps = activeLvl?.bitrate
+        ? Math.round(activeLvl.bitrate / 1000)
+        : hls?.bandwidthEstimate
+        ? Math.round(hls.bandwidthEstimate / 1000)
+        : 0;
+      const latencySec = hls?.latency ? Number(hls.latency.toFixed(1)) : 0;
+
+      setStreamStats({
+        resolution: width && height ? `${width}×${height}` : activeLvl?.height ? `${activeLvl.height}p` : 'Adaptive',
+        bitrateKbps,
+        latencySec,
+      });
+    };
+
+    updateStats();
+    const timer = setInterval(updateStats, 2000);
+    return () => clearInterval(timer);
+  }, [showStatsPopover, showQualityMenu, activeAutoLevel]);
 
   // Playback Freeze & Stall Auto-Failover Watchdog for HLS/Direct Streams
   useEffect(() => {
@@ -750,6 +881,42 @@ export default function UniversalVideoPlayer({
         </div>
       )}
 
+      {/* Audio-Only Radio / Commute Overlay */}
+      {isAudioOnly && (
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="absolute inset-0 z-15 bg-gradient-to-br from-[#0B0D14] via-[#090B10] to-[#050507] flex flex-col items-center justify-center p-6 text-center"
+        >
+          <div className="relative mb-4">
+            <div className="absolute -inset-3 rounded-full bg-[#0066CC]/20 blur-xl animate-pulse" />
+            <ChannelLogoAvatar
+              channel={channel}
+              size="lg"
+              className="relative w-20 h-20 ring-2 ring-[#3390EC]/45 shadow-2xl"
+            />
+          </div>
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-[11px] font-semibold text-[#30D158] mb-2">
+            <Headphones size={12} />
+            <span>Audio-Only Radio Mode · Data Saver</span>
+          </div>
+          <h3 className="text-base sm:text-lg font-bold text-white max-w-md truncate">
+            {channel.title}
+          </h3>
+          <p className="text-xs text-[#8E8E93] mt-1 max-w-md truncate">
+            {channel.currentProgramTitle || channel.sourceNetwork}
+          </p>
+          {onToggleAudioOnly && (
+            <button
+              type="button"
+              onClick={onToggleAudioOnly}
+              className="mt-5 px-4 py-2 rounded-full bg-[#0066CC] hover:bg-[#0A84FF] text-white text-xs font-semibold cursor-pointer shadow-lg transition-colors"
+            >
+              Return to Video
+            </button>
+          )}
+        </div>
+      )}
+
       {/* 9. Top Studio OSD Controls */}
       <div
         className={`absolute top-3 inset-x-3 z-30 flex items-center justify-between pointer-events-auto transition-opacity duration-300 ${
@@ -773,7 +940,11 @@ export default function UniversalVideoPlayer({
             <div className="relative">
               <button
                 type="button"
-                onClick={() => setShowSourceMenu(!showSourceMenu)}
+                onClick={() => {
+                  setShowSourceMenu((prev) => !prev);
+                  setShowQualityMenu(false);
+                  setShowStatsPopover(false);
+                }}
                 className="px-3 py-1 bg-black/65 hover:bg-black/85 backdrop-blur-md border border-white/15 rounded-full text-[11px] font-medium text-white flex items-center gap-1.5 cursor-pointer shadow-lg whitespace-nowrap transition-colors"
               >
                 <Server size={12} className="text-[#3390EC] shrink-0" />
@@ -824,6 +995,96 @@ export default function UniversalVideoPlayer({
             </div>
           )}
 
+          {/* Adaptive Quality & Audio Track Switcher (HLS Streams) */}
+          {currentCandidate.type === 'hls' && (hlsLevels.length > 0 || audioTracks.length > 1) && (
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowQualityMenu((prev) => !prev);
+                  setShowSourceMenu(false);
+                  setShowStatsPopover(false);
+                }}
+                className="px-3 py-1 bg-black/65 hover:bg-black/85 backdrop-blur-md border border-white/15 rounded-full text-[11px] font-medium text-white flex items-center gap-1.5 cursor-pointer shadow-lg whitespace-nowrap transition-colors"
+                title="Video Quality & Audio Track"
+              >
+                <SlidersHorizontal size={11} className="text-[#30D158]" />
+                <span>
+                  {selectedQuality === -1
+                    ? activeAutoLevel >= 0 && hlsLevels.find((l) => l.index === activeAutoLevel)
+                      ? `Auto (${hlsLevels.find((l) => l.index === activeAutoLevel)?.label})`
+                      : 'Auto HD'
+                    : hlsLevels.find((l) => l.index === selectedQuality)?.label || 'Quality'}
+                </span>
+              </button>
+
+              {showQualityMenu && (
+                <div className="absolute left-0 top-full mt-1.5 w-56 bg-[#141418]/95 border border-white/15 rounded-2xl shadow-2xl p-2 z-50 text-xs backdrop-blur-xl space-y-2">
+                  {hlsLevels.length > 0 && (
+                    <div>
+                      <div className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-[#8E8E93]">
+                        Video Resolution
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleSelectQuality(-1)}
+                        className={`w-full text-left px-3 py-1.5 rounded-xl flex items-center justify-between cursor-pointer ${
+                          selectedQuality === -1
+                            ? 'bg-[#0066CC]/25 text-[#3898FF] font-semibold'
+                            : 'text-white/90 hover:bg-white/10'
+                        }`}
+                      >
+                        <span>Auto (Adaptive)</span>
+                        {selectedQuality === -1 && <CheckCircle2 size={12} />}
+                      </button>
+                      {hlsLevels.map((lvl) => (
+                        <button
+                          key={lvl.index}
+                          type="button"
+                          onClick={() => handleSelectQuality(lvl.index)}
+                          className={`w-full text-left px-3 py-1.5 rounded-xl flex items-center justify-between cursor-pointer ${
+                            selectedQuality === lvl.index
+                              ? 'bg-[#0066CC]/25 text-[#3898FF] font-semibold'
+                              : 'text-white/90 hover:bg-white/10'
+                          }`}
+                        >
+                          <span>{lvl.label}</span>
+                          <span className="text-[10px] font-mono text-[#8E8E93]">
+                            {lvl.bitrate ? `${(lvl.bitrate / 1000000).toFixed(1)}M` : ''}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {audioTracks.length > 1 && (
+                    <div className="pt-1.5 border-t border-white/10">
+                      <div className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-[#8E8E93] flex items-center gap-1">
+                        <Languages size={11} />
+                        <span>Audio Track</span>
+                      </div>
+                      {audioTracks.map((trk) => (
+                        <button
+                          key={trk.id}
+                          type="button"
+                          onClick={() => handleSelectAudioTrack(trk.id)}
+                          className={`w-full text-left px-3 py-1.5 rounded-xl flex items-center justify-between cursor-pointer ${
+                            selectedAudioTrack === trk.id
+                              ? 'bg-[#0066CC]/25 text-[#3898FF] font-semibold'
+                              : 'text-white/90 hover:bg-white/10'
+                          }`}
+                        >
+                          <span className="truncate">{trk.name}</span>
+                          {selectedAudioTrack === trk.id && <CheckCircle2 size={12} />}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
           <button
             type="button"
             onClick={handleRealtimeRefresh}
@@ -838,7 +1099,74 @@ export default function UniversalVideoPlayer({
           </button>
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 relative">
+          <button
+            type="button"
+            onClick={() => {
+              setShowStatsPopover((prev) => !prev);
+              setShowSourceMenu(false);
+              setShowQualityMenu(false);
+            }}
+            className={`p-2 rounded-full border border-white/15 backdrop-blur-md cursor-pointer shadow-lg transition-colors ${
+              showStatsPopover
+                ? 'bg-[#0066CC] text-white'
+                : 'bg-black/65 hover:bg-black/85 text-white'
+            }`}
+            title="Stream Diagnostics"
+          >
+            <Activity size={14} />
+          </button>
+
+          {showStatsPopover && (
+            <div className="absolute right-0 top-full mt-2 w-60 bg-[#141418]/95 border border-white/15 rounded-2xl shadow-2xl p-3 z-50 text-[11px] backdrop-blur-xl space-y-1.5 text-white">
+              <div className="font-bold text-xs text-white pb-1 border-b border-white/10 flex items-center justify-between">
+                <span>Stream Telemetry</span>
+                <span className="text-[#30D158] font-mono text-[10px]">
+                  {currentCandidate.type.toUpperCase()}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[#8E8E93]">Resolution</span>
+                <span className="font-mono font-semibold">{streamStats.resolution}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[#8E8E93]">Bitrate</span>
+                <span className="font-mono font-semibold">
+                  {streamStats.bitrateKbps > 0
+                    ? `${(streamStats.bitrateKbps / 1000).toFixed(2)} Mbps`
+                    : 'Adaptive'}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[#8E8E93]">Live Latency</span>
+                <span className="font-mono font-semibold">
+                  {streamStats.latencySec > 0 ? `${streamStats.latencySec}s` : 'Real-Time'}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[#8E8E93]">Mode</span>
+                <span className="font-semibold text-[#3898FF]">
+                  {isAudioOnly ? 'Audio Radio' : 'Video + Audio'}
+                </span>
+              </div>
+            </div>
+          )}
+
+          {onToggleAudioOnly && (
+            <button
+              type="button"
+              onClick={onToggleAudioOnly}
+              className={`p-2 rounded-full border border-white/15 backdrop-blur-md cursor-pointer shadow-lg transition-colors ${
+                isAudioOnly
+                  ? 'bg-[#30D158] text-black'
+                  : 'bg-black/65 hover:bg-black/85 text-white'
+              }`}
+              title={isAudioOnly ? 'Switch back to Video' : 'Audio-Only Radio Mode'}
+            >
+              <Headphones size={14} />
+            </button>
+          )}
+
           {currentCandidate.url.startsWith('http') || currentCandidate.type.startsWith('youtube') ? (
             <a
               href={getExternalLink()}

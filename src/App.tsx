@@ -31,6 +31,7 @@ import {
   type RightsLedgerDoc,
 } from './firebase';
 import TvViewerConsole from './components/TvViewerConsole';
+import { PWAInstallButton, OfflineIndicator } from './components/PWAInstallButton';
 import {
   mapPublishedDocToBroadcastItem,
   type BroadcastRightsOverride,
@@ -629,9 +630,23 @@ export default function App() {
     [channels]
   );
 
-  const [activeChannel, setActiveChannel] = useState<BroadcastItem>(
-    () => PRELOADED_IPTV_CHANNELS[0]
-  );
+  const [activeChannel, setActiveChannel] = useState<BroadcastItem>(() => {
+    try {
+      const savedId = localStorage.getItem('bengaltv_last_channel_v1');
+      if (savedId) {
+        const matched = baseChannels.find((c) => c.id === savedId);
+        if (matched) return matched;
+      }
+    } catch {}
+    return baseChannels[0] || PRELOADED_IPTV_CHANNELS[0];
+  });
+
+  const handleSelectChannel = useCallback((channel: BroadcastItem) => {
+    setActiveChannel(channel);
+    try {
+      localStorage.setItem('bengaltv_last_channel_v1', channel.id);
+    } catch {}
+  }, []);
 
   // Support deep-link sharing (?watch=<broadcastId>) for visible public guide channels
   useEffect(() => {
@@ -640,10 +655,10 @@ export default function App() {
     if (!watchId) return;
     const target = publicGuideChannels.find((c) => c.id === watchId);
     if (target && activeChannel.id !== target.id) {
-      setActiveChannel(target);
+      handleSelectChannel(target);
       setActiveTab('tv');
     }
-  }, [publicGuideChannels, activeChannel.id]);
+  }, [publicGuideChannels, activeChannel.id, handleSelectChannel]);
 
   // Keep active channel stream metadata synchronized and ensure hidden items aren't left active
   useEffect(() => {
@@ -838,8 +853,10 @@ export default function App() {
           )}
         </nav>
 
-        {/* Zone 3: Account & Custom Domain Gateway */}
+        {/* Zone 3: PWA Install, Custom Domain & Account Gateway */}
         <div className="flex items-center gap-2 shrink-0">
+          <PWAInstallButton isDark={activeTab === 'tv'} />
+
           <button
             type="button"
             onClick={() => setIsCloudflareModalOpen(true)}
@@ -881,7 +898,7 @@ export default function App() {
           <TvViewerConsole
             channels={publicGuideChannels}
             activeChannel={activeChannel}
-            onSelectChannel={(ch) => setActiveChannel(ch)}
+            onSelectChannel={handleSelectChannel}
             onOpenEpgModal={() => setIsEpgModalOpen(true)}
             onOpenM3uModal={() => setIsM3uModalOpen(true)}
             onOpenUploadStudio={() => setActiveTab('studio')}
@@ -902,7 +919,7 @@ export default function App() {
               communityBroadcasts={communityBroadcasts}
               onWatchBroadcast={(item) => {
                 if (isVisibleInPublicGuide(item)) {
-                  setActiveChannel(item);
+                  handleSelectChannel(item);
                   setActiveTab('tv');
                 }
               }}
@@ -1023,7 +1040,7 @@ export default function App() {
           <EpgGrid
             channels={publicGuideChannels}
             activeChannel={activeChannel}
-            onSelectChannel={(ch) => setActiveChannel(ch)}
+            onSelectChannel={(ch) => handleSelectChannel(ch)}
             onClose={() => setIsEpgModalOpen(false)}
           />
         </Suspense>
@@ -1043,6 +1060,9 @@ export default function App() {
           <TurbiflyDomainHub onClose={() => setIsCloudflareModalOpen(false)} />
         </Suspense>
       )}
+
+      <OfflineIndicator />
     </div>
   );
 }
+
